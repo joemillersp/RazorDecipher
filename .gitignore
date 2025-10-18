@@ -1,0 +1,81 @@
+# ============================
+# ASP.NET Core / Razor Pages
+# Common-Sense .gitignore
+# ============================
+
+# Build outputs
+bin/
+obj/
+out/
+dist/
+
+# IDEs and tooling
+.vs/
+.vscode/
+.idea/
+
+# User-specific files
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+
+# Entity Framework Core
+# ----------------------------
+# Keep migration files in Data/Migrations/
+# Ignore local DBs and design-time files
+*.db
+*.db-shm
+*.db-wal
+*.sqlite
+Migrations/__EFTemp*
+*.ModelCache*
+*.ModelSnapshot.*.tmp
+
+# Logs
+*.log
+logs/
+LogFiles/
+
+# Config and environment
+appsettings.Development.json
+appsettings.*.json
+.env
+.env.*
+*.local.json
+secrets.json
+
+# Frontend dependencies
+node_modules/
+bower_components/
+wwwroot/lib/
+
+# NuGet packages
+packages/
+*.nupkg
+*.snupkg
+
+# Publish output
+publish/
+*.Publish.xml
+*.pubxml
+*.publishsettings
+
+# Coverage and test output
+coverage/
+TestResults/
+*.coverage
+*.coveragexml
+
+# Temp and backup
+*.tmp
+*.bak
+*.swp
+*.pid
+*.seed
+
+# OS-generated files
+.DS_Store
+Thumbs.db
+ehthumbs.db
+desktop.ini
