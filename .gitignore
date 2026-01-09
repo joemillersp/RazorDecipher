@@ -1,25 +1,37 @@
 # ============================
 # ASP.NET Core / Razor Pages
-# Common-Sense .gitignore
+# + React (Vite)
 # ============================
 
+# ----------------------------
 # Build outputs
+# ----------------------------
 bin/
 obj/
 out/
-dist/
+publish/
 
+# React / Vite build output
+dist/
+dist-ssr/
+.vite/
+
+# ----------------------------
 # IDEs and tooling
+# ----------------------------
 .vs/
 .vscode/
 .idea/
 
+# ----------------------------
 # User-specific files
+# ----------------------------
 *.user
 *.suo
 *.userosscache
 *.sln.docstates
 
+# ----------------------------
 # Entity Framework Core
 # ----------------------------
 # Keep migration files in Data/Migrations/
@@ -32,49 +44,65 @@ Migrations/__EFTemp*
 *.ModelCache*
 *.ModelSnapshot.*.tmp
 
+# ----------------------------
 # Logs
+# ----------------------------
 *.log
 logs/
 LogFiles/
 
+# ----------------------------
 # Config and environment
+# ----------------------------
 appsettings.Development.json
-appsettings.*.json
 .env
 .env.*
 *.local.json
 secrets.json
 
+# ⚠️ IMPORTANT:
+# DO NOT ignore appsettings.json globally
+# (keep appsettings.json committed)
+# appsettings.*.json  ← removed on purpose
+
+# ----------------------------
 # Frontend dependencies
+# ----------------------------
 node_modules/
 bower_components/
+
+# ----------------------------
+# Static assets (managed by tooling)
+# ----------------------------
 wwwroot/lib/
 
+# ----------------------------
 # NuGet packages
+# ----------------------------
 packages/
 *.nupkg
 *.snupkg
 
-# Publish output
-publish/
-*.Publish.xml
-*.pubxml
-*.publishsettings
-
+# ----------------------------
 # Coverage and test output
+# ----------------------------
 coverage/
 TestResults/
 *.coverage
 *.coveragexml
 
+# ----------------------------
 # Temp and backup
+# ----------------------------
 *.tmp
 *.bak
 *.swp
 *.pid
 *.seed
 
+# ----------------------------
 # OS-generated files
+# ----------------------------
 .DS_Store
 Thumbs.db
 ehthumbs.db
