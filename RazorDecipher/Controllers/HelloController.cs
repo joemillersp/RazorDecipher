@@ -18,7 +18,7 @@ public class MeController : ControllerBase
         return Ok(new
         {
             userId,
-            email
+            email,
         });
     }
 }
