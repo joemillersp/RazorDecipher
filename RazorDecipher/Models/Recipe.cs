@@ -19,8 +19,6 @@ public class Recipe
     [MaxLength(50)]
     public string YieldUnit { get; set; } = "portion";
 
-    public decimal? SalePrice { get; set; }
-
     public DateTime CreatedUtc { get; set; } = DateTime.UtcNow;
     public DateTime UpdatedUtc { get; set; } = DateTime.UtcNow;
 

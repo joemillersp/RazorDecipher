@@ -41,17 +41,9 @@ namespace RazorDecipher.Data
                 .HasForeignKey(x => x.RecipeId)
                 .OnDelete(DeleteBehavior.Cascade);
 
-            builder.Entity<Ingredient>()
-                .Property(x => x.CostPerUnit)
-                .HasPrecision(18, 6);
-
             builder.Entity<Recipe>()
                 .Property(x => x.YieldQty)
                 .HasPrecision(18, 3);
-
-            builder.Entity<Recipe>()
-                .Property(x => x.SalePrice)
-                .HasPrecision(18, 2);
 
             builder.Entity<RecipeIngredient>()
                 .Property(x => x.Qty)

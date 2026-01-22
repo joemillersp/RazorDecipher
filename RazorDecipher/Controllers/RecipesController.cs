@@ -31,7 +31,6 @@ public class RecipesController : ControllerBase
                 r.Name,
                 r.YieldQty,
                 r.YieldUnit,
-                r.SalePrice,
                 r.UpdatedUtc
             })
             .ToListAsync();
@@ -40,6 +39,9 @@ public class RecipesController : ControllerBase
     }
 
     public record CreateRecipeRequest(string Name, decimal YieldQty, string YieldUnit, decimal? SalePrice);
+
+    public record UpdateRecipeRequest(string Name, decimal YieldQty, string YieldUnit, decimal? SalePrice);
+
 
     [HttpPost]
     public async Task<IActionResult> Create([FromBody] CreateRecipeRequest req)
@@ -56,7 +58,6 @@ public class RecipesController : ControllerBase
             Name = req.Name.Trim(),
             YieldQty = req.YieldQty <= 0 ? 1 : req.YieldQty,
             YieldUnit = string.IsNullOrWhiteSpace(req.YieldUnit) ? "portion" : req.YieldUnit.Trim(),
-            SalePrice = req.SalePrice,
             CreatedUtc = DateTime.UtcNow,
             UpdatedUtc = DateTime.UtcNow
         };
@@ -70,7 +71,51 @@ public class RecipesController : ControllerBase
             recipe.Name,
             recipe.YieldQty,
             recipe.YieldUnit,
-            recipe.SalePrice
         });
     }
+
+    [HttpGet("{id:guid}")]
+    public async Task<IActionResult> GetOne(Guid id)
+    {
+        var userId = User.FindFirstValue(ClaimTypes.NameIdentifier);
+        if (string.IsNullOrWhiteSpace(userId)) return Unauthorized();
+
+        var recipe = await _db.Recipes
+            .Where(r => r.Id == id && r.UserId == userId)
+            .Select(r => new
+            {
+                r.Id,
+                r.Name,
+                r.Description,
+                r.YieldQty,
+                r.YieldUnit,
+                r.CreatedUtc,
+                r.UpdatedUtc
+            })
+            .SingleOrDefaultAsync();
+
+        return recipe is null ? NotFound() : Ok(recipe);
+    }
+
+    [HttpPut("{id:guid}")]
+    public async Task<IActionResult> Update(Guid id, [FromBody] UpdateRecipeRequest req)
+    {
+        var userId = User.FindFirstValue(ClaimTypes.NameIdentifier);
+        if (string.IsNullOrWhiteSpace(userId)) return Unauthorized();
+
+        var recipe = await _db.Recipes.SingleOrDefaultAsync(r => r.Id == id && r.UserId == userId);
+        if (recipe is null) return NotFound();
+
+        if (string.IsNullOrWhiteSpace(req.Name))
+            return BadRequest("Name is required.");
+
+        recipe.Name = req.Name.Trim();
+        recipe.YieldQty = req.YieldQty <= 0 ? 1 : req.YieldQty;
+        recipe.YieldUnit = string.IsNullOrWhiteSpace(req.YieldUnit) ? "portion" : req.YieldUnit.Trim();
+        recipe.UpdatedUtc = DateTime.UtcNow;
+
+        await _db.SaveChangesAsync();
+        return NoContent();
+    }
+
 }
