@@ -7,6 +7,7 @@ Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "RazorDecipher", "RazorDecip
 EndProject
 Project("{E24C65DC-7377-472B-9ABA-BC803B73C61A}") = "RazorDecipher.Client", "RazorDecipher.Client\", "{5B260BF6-A202-4655-B247-EA251D356361}"
 	ProjectSection(WebsiteProperties) = preProject
+		TargetFrameworkMoniker = ".NETFramework,Version%3Dv4.8"
 		Debug.AspNetCompiler.VirtualPath = "/localhost_59186"
 		Debug.AspNetCompiler.PhysicalPath = "RazorDecipher.Client\"
 		Debug.AspNetCompiler.TargetPath = "PrecompiledWeb\localhost_59186\"
@@ -22,6 +23,7 @@ Project("{E24C65DC-7377-472B-9ABA-BC803B73C61A}") = "RazorDecipher.Client", "Raz
 		Release.AspNetCompiler.FixedNames = "false"
 		Release.AspNetCompiler.Debug = "False"
 		VWDPort = "59186"
+		SlnRelativePath = "RazorDecipher.Client\"
 	EndProjectSection
 EndProject
 Global

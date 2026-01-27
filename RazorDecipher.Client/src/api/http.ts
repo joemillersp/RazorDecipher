@@ -29,3 +29,13 @@ export async function apiPut(url: string, body: unknown): Promise<void> {
   const text = await res.text();
   if (!res.ok) throw new Error(text || `${res.status} ${res.statusText}`);
 }
+
+export async function apiDelete(url: string): Promise<void> {
+  const res = await fetch(url, {
+    method: "DELETE",
+    credentials: "include",
+  });
+
+  if (res.status === 401) throw new Error("unauthorized");
+  if (!res.ok) throw new Error(`${res.status} ${res.statusText}`);
+}

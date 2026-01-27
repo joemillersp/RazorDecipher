@@ -3,7 +3,7 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using RazorDecipher.Data;
-using RazorDecipher.Models; 
+using RazorDecipher.Models;
 
 namespace RazorDecipher.Controllers;
 
@@ -77,6 +77,23 @@ public class IngredientsController : ControllerBase
         await _db.SaveChangesAsync();
         return Ok();
     }
+
+    [HttpDelete("{id:guid}")]
+    public async Task<ActionResult> Delete(Guid id)
+    {
+        var userId = await UserIdOrThrow();
+
+        var ingredient = await _db.Ingredients
+            .FirstOrDefaultAsync(i => i.Id == id && i.UserId == userId);
+
+        if (ingredient == null) return NotFound();
+
+        _db.Ingredients.Remove(ingredient);
+        await _db.SaveChangesAsync();
+
+        return NoContent();
+    }
+
 }
 
 public record IngredientListItem(
@@ -88,16 +105,10 @@ public record IngredientListItem(
 
 public record CreateIngredientRequest(
     string Name,
-    string DefaultUnit,
-    decimal CostPerUnit,
-    string? Vendor,
-    string? Sku
+    string DefaultUnit
 );
 
 public record UpdateIngredientRequest(
     string Name,
-    string DefaultUnit,
-    decimal CostPerUnit,
-    string? Vendor,
-    string? Sku
+    string DefaultUnit
 );

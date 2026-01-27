@@ -1,11 +1,10 @@
-import { apiGet, apiPost, apiPut } from "./http";
+import { apiDelete, apiGet, apiPost, apiPut } from "./http";
 
 export type RecipeListItem = {
   id: string;
   name: string;
   yieldQty: number;
   yieldUnit: string;
-  salePrice: number | null;
   updatedUtc: string;
 };
 
@@ -15,14 +14,12 @@ export type RecipeDetail = {
   description?: string | null;
   yieldQty: number;
   yieldUnit: string;
-  salePrice: number | null;
 };
 
 export type CreateRecipeRequest = {
   name: string;
   yieldQty: number;
   yieldUnit: string;
-  salePrice: number | null;
 };
 
 export type UpdateRecipeRequest = CreateRecipeRequest;
@@ -41,4 +38,50 @@ export function createRecipe(req: CreateRecipeRequest) {
 
 export function updateRecipe(id: string, req: UpdateRecipeRequest) {
   return apiPut(`/api/recipes/${id}`, req);
+}
+
+// =========================
+// Recipe Ingredients (NEW)
+// =========================
+
+export type RecipeIngredientListItem = {
+  id: string;
+  ingredientId: string;
+  ingredientName: string;
+  qty: number;
+  unit: string;
+  sortOrder: number;
+};
+
+export type AddRecipeIngredientRequest = {
+  ingredientId: string;
+  qty: number;
+  unit: string;
+  sortOrder?: number | null;
+};
+
+export type UpdateRecipeIngredientRequest = {
+  qty: number;
+  unit: string;
+  sortOrder: number;
+};
+
+export function getRecipeIngredients(recipeId: string) {
+  return apiGet<RecipeIngredientListItem[]>(`/api/recipes/${recipeId}/ingredients`);
+}
+
+export function addRecipeIngredient(recipeId: string, req: AddRecipeIngredientRequest) {
+  return apiPost(`/api/recipes/${recipeId}/ingredients`, req);
+}
+
+export function updateRecipeIngredient(
+  recipeId: string,
+  recipeIngredientId: string,
+  req: UpdateRecipeIngredientRequest
+) {
+  return apiPut(`/api/recipes/${recipeId}/ingredients/${recipeIngredientId}`, req);
+}
+
+export function deleteRecipeIngredient(recipeId: string, recipeIngredientId: string) {
+  return apiDelete(`/api/recipes/${recipeId}/ingredients/${recipeIngredientId}`);
 }

@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using RazorDecipher.Data;
+using RazorDecipher.Services;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -51,6 +52,8 @@ builder.Services.AddRazorPages();
 
 // ? Add API controllers (so Swagger has something to describe besides Razor Pages)
 builder.Services.AddControllers();
+
+builder.Services.AddHttpClient<IDensitySuggestionService, OpenAiDensitySuggestionService>();
 
 // ? Swagger services
 builder.Services.AddEndpointsApiExplorer();

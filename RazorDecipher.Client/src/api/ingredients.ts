@@ -1,4 +1,4 @@
-import { apiGet, apiPost, apiPut } from "./http";
+import { apiGet, apiPost, apiPut, apiDelete } from "./http";
 
 export type IngredientListItem = {
   id: string;
@@ -22,4 +22,8 @@ export function createIngredient(req: UpsertIngredientRequest) {
 
 export function updateIngredient(id: string, req: UpsertIngredientRequest) {
   return apiPut(`/api/ingredients/${id}`, req);
+}
+
+export function deleteIngredient(id: string) {
+  return apiDelete(`/api/ingredients/${id}`);
 }

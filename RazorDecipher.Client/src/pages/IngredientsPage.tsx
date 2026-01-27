@@ -7,6 +7,7 @@ import {
   createIngredient,
   getIngredients,
   updateIngredient,
+  deleteIngredient,
   type IngredientListItem,
   type UpsertIngredientRequest,
 } from "../api/ingredients";
@@ -62,9 +63,13 @@ export default function IngredientsPage() {
           onSubmit={async (e) => {
             e.preventDefault();
             setError("");
-            await createIngredient(form);
-            setForm({ ...form, name: "" });
-            await load();
+            try {
+              await createIngredient(form);
+              setForm({ ...form, name: "" });
+              await load();
+            } catch (e: any) {
+              setError(String(e?.message ?? e));
+            }
           }}
         >
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
@@ -108,13 +113,29 @@ export default function IngredientsPage() {
                       variant="secondary"
                       onClick={() => {
                         setEditingId(i.id);
-                        setEditForm({
-                          name: i.name,
-                          defaultUnit: i.defaultUnit,
-                        });
+                        setEditForm({ name: i.name, defaultUnit: i.defaultUnit });
                       }}
                     >
                       Edit
+                    </Button>
+
+                    <Button
+                      variant="danger" // if you don't have this variant, use "ghost" or "secondary"
+                      onClick={async () => {
+                        setError("");
+                        try {
+                          // if currently editing this item, close editor
+                          if (editingId === i.id) setEditingId(null);
+
+                          await deleteIngredient(i.id);
+                          // optimistic-ish refresh
+                          setItems((prev) => prev.filter((x) => x.id !== i.id));
+                        } catch (e: any) {
+                          setError(String(e?.message ?? e));
+                        }
+                      }}
+                    >
+                      Delete
                     </Button>
 
                     {editingId === i.id && (
@@ -130,16 +151,23 @@ export default function IngredientsPage() {
                     className="mt-4 space-y-4"
                     onSubmit={async (e) => {
                       e.preventDefault();
-                      await updateIngredient(i.id, editForm);
-                      setEditingId(null);
-                      await load();
+                      setError("");
+                      try {
+                        await updateIngredient(i.id, editForm);
+                        setEditingId(null);
+                        await load();
+                      } catch (e: any) {
+                        setError(String(e?.message ?? e));
+                      }
                     }}
                   >
                     <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
                       <Field label="Name">
                         <Input
                           value={editForm.name}
-                          onChange={(e) => setEditForm({ ...editForm, name: e.target.value })}
+                          onChange={(e) =>
+                            setEditForm({ ...editForm, name: e.target.value })
+                          }
                           required
                         />
                       </Field>
@@ -147,7 +175,9 @@ export default function IngredientsPage() {
                       <Field label="Default unit">
                         <Input
                           value={editForm.defaultUnit}
-                          onChange={(e) => setEditForm({ ...editForm, defaultUnit: e.target.value })}
+                          onChange={(e) =>
+                            setEditForm({ ...editForm, defaultUnit: e.target.value })
+                          }
                         />
                       </Field>
                     </div>
