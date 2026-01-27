@@ -1,6 +1,6 @@
 ﻿using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
-using RazorDecipher.Domain.Density;
+using RazorDecipher.DTOs;
 using RazorDecipher.Services;
 
 namespace RazorDecipher.Controllers;

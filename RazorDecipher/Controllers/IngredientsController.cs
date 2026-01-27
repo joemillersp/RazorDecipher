@@ -1,114 +1,42 @@
 ﻿using Microsoft.AspNetCore.Authorization;
-using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.EntityFrameworkCore;
-using RazorDecipher.Data;
-using RazorDecipher.Models;
-
-namespace RazorDecipher.Controllers;
+using RazorDecipher.DTOs;
+using RazorDecipher.Stores;
 
 [ApiController]
 [Route("api/[controller]")]
 [Authorize]
 public class IngredientsController : ControllerBase
 {
-    private readonly ApplicationDbContext _db;
-    private readonly UserManager<ApplicationUser> _users;
+    private readonly IngredientStore _ingredientStore;
 
-    public IngredientsController(ApplicationDbContext db, UserManager<ApplicationUser> users)
+    public IngredientsController(IngredientStore store)
     {
-        _db = db;
-        _users = users;
+        _ingredientStore = store;
     }
-
-    private async Task<string> UserIdOrThrow()
-        => (await _users.GetUserAsync(User))?.Id ?? throw new UnauthorizedAccessException();
 
     [HttpGet]
     public async Task<ActionResult<List<IngredientListItem>>> Get()
-    {
-        var userId = await UserIdOrThrow();
-
-        var items = await _db.Ingredients
-            .Where(i => i.UserId == userId)
-            .OrderBy(i => i.Name)
-            .Select(i => new IngredientListItem(
-                i.Id, i.Name, i.DefaultUnit, i.UpdatedUtc
-            ))
-            .ToListAsync();
-
-        return Ok(items);
-    }
+        => Ok(await _ingredientStore.GetAllAsync(User));
 
     [HttpPost]
     public async Task<ActionResult> Create(CreateIngredientRequest req)
     {
-        var userId = await UserIdOrThrow();
-
-        var ingredient = new Ingredient
-        {
-            Id = Guid.NewGuid(),
-            UserId = userId,
-            Name = req.Name.Trim(),
-            DefaultUnit = req.DefaultUnit.Trim(),
-            UpdatedUtc = DateTime.UtcNow
-        };
-
-        _db.Ingredients.Add(ingredient);
-        await _db.SaveChangesAsync();
-
+        await _ingredientStore.CreateAsync(User, req);
         return Ok();
     }
 
     [HttpPut("{id:guid}")]
     public async Task<ActionResult> Update(Guid id, UpdateIngredientRequest req)
     {
-        var userId = await UserIdOrThrow();
-
-        var ingredient = await _db.Ingredients
-            .FirstOrDefaultAsync(i => i.Id == id && i.UserId == userId);
-
-        if (ingredient == null) return NotFound();
-
-        ingredient.Name = req.Name.Trim();
-        ingredient.DefaultUnit = req.DefaultUnit.Trim();
-        ingredient.UpdatedUtc = DateTime.UtcNow;
-
-        await _db.SaveChangesAsync();
+        await _ingredientStore.UpdateAsync(User, id, req);
         return Ok();
     }
 
     [HttpDelete("{id:guid}")]
     public async Task<ActionResult> Delete(Guid id)
     {
-        var userId = await UserIdOrThrow();
-
-        var ingredient = await _db.Ingredients
-            .FirstOrDefaultAsync(i => i.Id == id && i.UserId == userId);
-
-        if (ingredient == null) return NotFound();
-
-        _db.Ingredients.Remove(ingredient);
-        await _db.SaveChangesAsync();
-
+        await _ingredientStore.DeleteAsync(User, id);
         return NoContent();
     }
-
 }
-
-public record IngredientListItem(
-    Guid Id,
-    string Name,
-    string DefaultUnit,
-    DateTime UpdatedUtc
-);
-
-public record CreateIngredientRequest(
-    string Name,
-    string DefaultUnit
-);
-
-public record UpdateIngredientRequest(
-    string Name,
-    string DefaultUnit
-);

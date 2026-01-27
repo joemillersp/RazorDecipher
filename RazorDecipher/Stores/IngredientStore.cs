@@ -1,0 +1,81 @@
+﻿using Microsoft.AspNetCore.Identity;
+using Microsoft.EntityFrameworkCore;
+using RazorDecipher.Controllers;
+using RazorDecipher.Data;
+using RazorDecipher.DTOs;
+using RazorDecipher.Models;
+
+namespace RazorDecipher.Stores;
+
+public class IngredientStore
+{
+    private readonly ApplicationDbContext _db;
+    private readonly UserManager<ApplicationUser> _users;
+
+    public IngredientStore(ApplicationDbContext db, UserManager<ApplicationUser> users)
+    {
+        _db = db;
+        _users = users;
+    }
+
+    private async Task<string> UserIdOrThrow(System.Security.Claims.ClaimsPrincipal user)
+        => (await _users.GetUserAsync(user))?.Id
+           ?? throw new UnauthorizedAccessException();
+
+    public async Task<List<IngredientListItem>> GetAllAsync(System.Security.Claims.ClaimsPrincipal user)
+    {
+        var userId = await UserIdOrThrow(user);
+
+        return await _db.Ingredients
+            .Where(i => i.UserId == userId)
+            .OrderBy(i => i.Name)
+            .Select(i => new IngredientListItem(
+                i.Id, i.Name, i.DefaultUnit, i.UpdatedUtc
+            ))
+            .ToListAsync();
+    }
+
+    public async Task CreateAsync(System.Security.Claims.ClaimsPrincipal user, CreateIngredientRequest req)
+    {
+        var userId = await UserIdOrThrow(user);
+
+        var ingredient = new Ingredient
+        {
+            Id = Guid.NewGuid(),
+            UserId = userId,
+            Name = req.Name.Trim(),
+            DefaultUnit = req.DefaultUnit.Trim(),
+            UpdatedUtc = DateTime.UtcNow
+        };
+
+        _db.Ingredients.Add(ingredient);
+        await _db.SaveChangesAsync();
+    }
+
+    public async Task UpdateAsync(System.Security.Claims.ClaimsPrincipal user, Guid id, UpdateIngredientRequest req)
+    {
+        var userId = await UserIdOrThrow(user);
+
+        var ingredient = await _db.Ingredients
+            .FirstOrDefaultAsync(i => i.Id == id && i.UserId == userId)
+            ?? throw new KeyNotFoundException();
+
+        ingredient.Name = req.Name.Trim();
+        ingredient.DefaultUnit = req.DefaultUnit.Trim();
+        ingredient.UpdatedUtc = DateTime.UtcNow;
+
+        await _db.SaveChangesAsync();
+    }
+
+    public async Task DeleteAsync(System.Security.Claims.ClaimsPrincipal user, Guid id)
+    {
+        var userId = await UserIdOrThrow(user);
+
+        var ingredient = await _db.Ingredients
+            .FirstOrDefaultAsync(i => i.Id == id && i.UserId == userId)
+            ?? throw new KeyNotFoundException();
+
+        _db.Ingredients.Remove(ingredient);
+        await _db.SaveChangesAsync();
+    }
+}
