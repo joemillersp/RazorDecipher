@@ -1,0 +1,31 @@
+﻿namespace RazorDecipher.DTOs
+{
+    public record CreateIngredientRequest(
+        string Name,
+        string DefaultUnit,
+        bool IsGeneral,
+        string? Brand,
+        decimal? DensityMassValue,
+        string? DensityMassUnit,
+        decimal? DensityVolumeValue,
+        string? DensityVolumeUnit
+    );
+
+    public record UpdateIngredientRequest(
+        string Name,
+        string DefaultUnit,
+        bool IsGeneral,
+        string? Brand,
+        decimal? DensityMassValue,
+        string? DensityMassUnit,
+        decimal? DensityVolumeValue,
+        string? DensityVolumeUnit
+    );
+
+    public record IngredientListItem(
+        Guid Id,
+        string Name,
+        string DefaultUnit,
+        DateTime UpdatedUtc
+    );
+}

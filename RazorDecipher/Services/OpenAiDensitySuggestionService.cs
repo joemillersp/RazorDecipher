@@ -19,6 +19,8 @@ public sealed class OpenAiDensitySuggestionService : IDensitySuggestionService
     private readonly HttpClient _http;
     private readonly string _apiKey;
     private readonly string _model;
+    private readonly ILogger<OpenAiDensitySuggestionService> _log;
+
 
     private static readonly JsonSerializerOptions Json = new()
     {
@@ -26,10 +28,10 @@ public sealed class OpenAiDensitySuggestionService : IDensitySuggestionService
         DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull
     };
 
-    public OpenAiDensitySuggestionService(HttpClient http, IConfiguration config)
+    public OpenAiDensitySuggestionService(HttpClient http, IConfiguration config, ILogger<OpenAiDensitySuggestionService> log)
     {
         _http = http;
-
+        _log = log;
         _apiKey = Environment.GetEnvironmentVariable("OPENAI_API_KEY")
                  ?? throw new InvalidOperationException("OPENAI_API_KEY is not set.");
 
@@ -48,20 +50,8 @@ public sealed class OpenAiDensitySuggestionService : IDensitySuggestionService
         // 1) Try strict structured outputs (json_schema)
         var jsonSchemaPayload = BuildJsonSchemaPayload(_model, instructions, userText, schemaObject);
 
-        try
-        {
-            var jsonText = await SendAndExtractOutputTextAsync(jsonSchemaPayload, ct);
-            return DeserializeOrThrow(jsonText);
-        }
-        catch (OpenAiBadRequest ex) when (LooksLikeUnsupportedStructuredOutputs(ex.RawBody))
-        {
-            // 2) Fallback: JSON mode (valid JSON, but not schema-guaranteed)
-            // Still better than failing the whole feature.
-            var jsonObjectPayload = BuildJsonObjectPayload(_model, instructions, userText);
-
-            var jsonText = await SendAndExtractOutputTextAsync(jsonObjectPayload, ct);
-            return DeserializeOrThrow(jsonText);
-        }
+        var jsonText = await SendAndExtractOutputTextAsync(jsonSchemaPayload, ct);
+        return DeserializeOrThrow(jsonText);
     }
 
     // ---------- payload builders ----------
@@ -88,37 +78,13 @@ public sealed class OpenAiDensitySuggestionService : IDensitySuggestionService
             }
         };
 
-    private static object BuildJsonObjectPayload(string model, string instructions, string userText)
-        => new
-        {
-            model,
-            // Force the literal token "JSON" in the request:
-            instructions = instructions + "\n\nReturn your response as valid JSON only.",
-            input = new object[]
-            {
-            new
-            {
-                role = "user",
-                // Force the literal token "json" in the message too:
-                content = userText + "\n\nRespond in JSON only."
-            }
-            },
-            text = new
-            {
-                format = new
-                {
-                    type = "json_object"
-                }
-            }
-        };
-
-
     // ---------- HTTP + parsing ----------
 
     private async Task<string> SendAndExtractOutputTextAsync(object payload, CancellationToken ct)
     {
         using var msg = new HttpRequestMessage(HttpMethod.Post, ResponsesUri);
         msg.Headers.Authorization = new AuthenticationHeaderValue("Bearer", _apiKey);
+        msg.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
         msg.Content = new StringContent(JsonSerializer.Serialize(payload, Json), Encoding.UTF8, "application/json");
 
         using var res = await _http.SendAsync(msg, ct);
@@ -126,6 +92,8 @@ public sealed class OpenAiDensitySuggestionService : IDensitySuggestionService
 
         if (!res.IsSuccessStatusCode)
         {
+            _log.LogError("OpenAI error {Status}: {Body}", (int)res.StatusCode, body);
+
             if (res.StatusCode == HttpStatusCode.BadRequest)
                 throw new OpenAiBadRequest(body);
 
@@ -180,13 +148,6 @@ public sealed class OpenAiDensitySuggestionService : IDensitySuggestionService
         return parsed ?? throw new InvalidOperationException("Failed to parse OpenAI JSON into DensitySuggestResponse.");
     }
 
-    private static bool LooksLikeUnsupportedStructuredOutputs(string rawBody)
-        => rawBody.Contains("json_schema", StringComparison.OrdinalIgnoreCase)
-           || rawBody.Contains("structured", StringComparison.OrdinalIgnoreCase)
-           || rawBody.Contains("Unsupported", StringComparison.OrdinalIgnoreCase);
-
-    // ---------- prompt + schema ----------
-
     private static (string instructions, string userText, object schema) BuildPromptAndSchema(DensitySuggestRequest req)
     {
         var allowedMass = new[] { "g", "oz", "lb" };
@@ -211,13 +172,18 @@ public sealed class OpenAiDensitySuggestionService : IDensitySuggestionService
                         properties = new
                         {
                             massValue = new { type = "number" },
-                            massUnit = new Dictionary<string, object> { ["type"] = "string", ["enum"] = allowedMass },
+                            massUnit = new { type = "string", @enum = allowedMass },
                             volumeValue = new { type = "number" },
-                            volumeUnit = new Dictionary<string, object> { ["type"] = "string", ["enum"] = allowedVol },
-                            confidence = new Dictionary<string, object> { ["type"] = "string", ["enum"] = new[] { "high", "medium", "low" } },
-                            note = new { type = "string" }
+                            volumeUnit = new { type = "string", @enum = allowedVol },
+                            confidence = new { type = "string", @enum = new[] { "high", "medium", "low" } },
+
+                            // MUST be required, but can be null
+                            note = new { type = new object[] { "string", "null" } }
                         },
-                        required = new[] { "massValue", "massUnit", "volumeValue", "volumeUnit", "confidence" }
+                        required = new[]
+                        {
+                            "massValue", "massUnit", "volumeValue", "volumeUnit", "confidence", "note"
+                        }
                     }
                 }
             },
@@ -225,16 +191,14 @@ public sealed class OpenAiDensitySuggestionService : IDensitySuggestionService
         };
 
         var instructions =
-            "You are a food science assistant. Provide 1–3 common mass/volume density ratios for cooking/baking. " +
-            "If ambiguous (packed vs loose), include multiple options and lower confidence. " +
-            "Return ONLY JSON.";
+          "Return ONLY valid JSON matching the provided JSON Schema. " +
+          "Top-level must be an object with exactly one key: suggestions. " +
+          "Use unit abbreviations only (g, oz, lb, ml, tsp, tbsp, cup, pt, qt, gal, l). " +
+          "confidence must be one of: high, medium, low.";
 
         var userText = new StringBuilder()
             .AppendLine($"Ingredient: {req.IngredientName}")
             .AppendLine($"Locale: {req.Locale}")
-            .AppendLine(string.IsNullOrWhiteSpace(req.Brand) ? null : $"Brand: {req.Brand}")
-            .AppendLine(string.IsNullOrWhiteSpace(req.Notes) ? null : $"Notes: {req.Notes}")
-            .AppendLine("Output: suggestions of massValue+massUnit per volumeValue+volumeUnit with confidence.")
             .ToString();
 
         return (instructions, userText, schema);

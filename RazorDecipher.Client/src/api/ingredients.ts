@@ -5,11 +5,27 @@ export type IngredientListItem = {
   name: string;
   defaultUnit: string;
   updatedUtc: string;
+
+  isGeneral: boolean;
+  brand: string | null;
+
+  densityMassValue: number | null;
+  densityMassUnit: string | null;
+  densityVolumeValue: number | null;
+  densityVolumeUnit: string | null;
 };
 
 export type UpsertIngredientRequest = {
   name: string;
   defaultUnit: string;
+
+  isGeneral: boolean;
+  brand: string | null;
+
+  densityMassValue: number | null;
+  densityMassUnit: string | null;
+  densityVolumeValue: number | null;
+  densityVolumeUnit: string | null;
 };
 
 export function getIngredients() {
@@ -26,4 +42,33 @@ export function updateIngredient(id: string, req: UpsertIngredientRequest) {
 
 export function deleteIngredient(id: string) {
   return apiDelete(`/api/ingredients/${id}`);
+}
+
+// ---- Density Suggest ----
+
+export type DensitySuggestRequest = {
+  ingredientName: string;
+  brand?: string | null;
+  notes?: string | null;
+  locale?: string; // default US
+};
+
+export type DensitySuggestion = {
+  massValue: number;
+  massUnit: string;
+  volumeValue: number;
+  volumeUnit: string;
+  confidence: "high" | "medium" | "low";
+  note?: string | null;
+};
+
+export type DensitySuggestResponse = {
+  suggestions: DensitySuggestion[];
+};
+
+export function suggestDensity(req: DensitySuggestRequest) {
+  return apiPost<DensitySuggestResponse>("/api/density/suggest", {
+    ...req,
+    locale: req.locale ?? "US",
+  });
 }

@@ -49,6 +49,15 @@ namespace RazorDecipher.Data
                 .Property(x => x.Qty)
                 .HasPrecision(18, 3);
 
+            builder.Entity<Ingredient>()
+                .Property(x => x.DensityMassValue)
+                .HasPrecision(18, 6);
+
+            builder.Entity<Ingredient>()
+                .Property(x => x.DensityVolumeValue)
+                .HasPrecision(18, 6);
+
+
         }
     }
 }
