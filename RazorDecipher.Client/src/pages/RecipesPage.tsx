@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   getRecipes,
   createRecipe,
@@ -8,6 +8,7 @@ import {
   addRecipeIngredient,
   updateRecipeIngredient,
   deleteRecipeIngredient,
+  reorderRecipeIngredients,
   type RecipeListItem,
   type CreateRecipeRequest,
   type RecipeIngredientListItem,
@@ -15,11 +16,31 @@ import {
 } from "../api/recipes";
 
 import { getIngredients, type IngredientListItem } from "../api/ingredients";
+import { getUnits, type UnitDto } from "../api/units"; // ✅ add this file in your client API layer
 
 import Card from "../components/Card";
 import Button from "../components/Button";
 import Input from "../components/Input";
 import Field from "../components/Field";
+
+function moveItem<T>(arr: T[], from: number, to: number) {
+  const copy = [...arr];
+  const [item] = copy.splice(from, 1);
+  copy.splice(to, 0, item);
+  return copy;
+}
+
+type DropIndicator =
+  | null
+  | {
+      overId: string; // row we are hovering
+      position: "before" | "after"; // where drop will land relative to it
+    };
+
+function labelUnit(u: UnitDto) {
+  // UnitDto: { abbreviation, name, kind }
+  return `${u.name} (${u.abbreviation})`;
+}
 
 export default function RecipesPage() {
   const [recipes, setRecipes] = useState<RecipeListItem[]>([]);
@@ -38,6 +59,21 @@ export default function RecipesPage() {
     yieldUnit: "portion",
   });
 
+  // ===== Units =====
+  const [units, setUnits] = useState<UnitDto[]>([]);
+  const [unitsError, setUnitsError] = useState<string>("");
+
+  const unitOptions = useMemo(() => {
+    // For now: allow ALL units everywhere (mass+volume+each/etc).
+    // Later: you can clamp yieldUnit separately if you want.
+    const sorted = [...units].sort((a, b) => {
+      const ak = a.kind.localeCompare(b.kind);
+      if (ak !== 0) return ak;
+      return a.name.localeCompare(b.name);
+    });
+    return sorted;
+  }, [units]);
+
   // ===== Recipe Ingredients UI state =====
   const [allIngredients, setAllIngredients] = useState<IngredientListItem[]>([]);
   const [recipeIngredients, setRecipeIngredients] = useState<RecipeIngredientListItem[]>([]);
@@ -48,6 +84,13 @@ export default function RecipesPage() {
     qty: 1,
     unit: "g",
   });
+
+  // ===== Drag/drop reorder state =====
+  const [draggingId, setDraggingId] = useState<string | null>(null);
+  const [isReordering, setIsReordering] = useState(false);
+  const [dropIndicator, setDropIndicator] = useState<DropIndicator>(null);
+
+  const isEditing = useMemo(() => Boolean(editingId), [editingId]);
 
   async function loadRecipes() {
     setRecipesError("");
@@ -64,13 +107,37 @@ export default function RecipesPage() {
       const ing = await getIngredients();
       setAllIngredients(ing);
 
-      // If nothing selected yet, default to first ingredient
       setAddRiForm((prev) => ({
         ...prev,
         ingredientId: prev.ingredientId || (ing[0]?.id ?? ""),
       }));
+    } catch {
+      // ignore
+    }
+  }
+
+  async function loadUnits() {
+    setUnitsError("");
+    try {
+      const u = await getUnits();
+      setUnits(u);
+
+      // Ensure defaults exist in unit list; if not, keep existing values.
+      // (This prevents "blank" selects if you haven't included "portion" etc. yet.)
+      setCreateForm((prev) => ({
+        ...prev,
+        yieldUnit: prev.yieldUnit || "portion",
+      }));
+      setEditForm((prev) => ({
+        ...prev,
+        yieldUnit: prev.yieldUnit || "portion",
+      }));
+      setAddRiForm((prev) => ({
+        ...prev,
+        unit: prev.unit || "g",
+      }));
     } catch (e: any) {
-      // keep quiet for now; we'll show errors when users interact
+      setUnitsError(String(e?.message ?? e));
     }
   }
 
@@ -87,7 +154,56 @@ export default function RecipesPage() {
   useEffect(() => {
     loadRecipes();
     loadAllIngredients();
+    loadUnits();
   }, []);
+
+  function computeDropPosition(e: React.DragEvent, rowEl: HTMLDivElement) {
+    const rect = rowEl.getBoundingClientRect();
+    const y = e.clientY - rect.top;
+    const mid = rect.height / 2;
+    return y < mid ? ("before" as const) : ("after" as const);
+  }
+
+  async function commitReorder(next: RecipeIngredientListItem[]) {
+    if (!editingId) return;
+
+    setRiError("");
+    setIsReordering(true);
+    try {
+      await reorderRecipeIngredients(editingId, { orderedIds: next.map((x) => x.id) });
+      await loadRecipeIngredients(editingId); // canonical
+    } catch (e: any) {
+      setRiError(String(e?.message ?? e));
+      await loadRecipeIngredients(editingId); // rollback to canonical
+    } finally {
+      setIsReordering(false);
+      setDraggingId(null);
+      setDropIndicator(null);
+    }
+  }
+
+  async function handleDrop(targetId: string, position: "before" | "after") {
+    if (!editingId) return;
+    if (!draggingId) return;
+    if (draggingId === targetId) return;
+
+    const from = recipeIngredients.findIndex((x) => x.id === draggingId);
+    const targetIndex = recipeIngredients.findIndex((x) => x.id === targetId);
+    if (from < 0 || targetIndex < 0) return;
+
+    let to = targetIndex + (position === "after" ? 1 : 0);
+    if (from < to) to -= 1;
+
+    const next = moveItem(recipeIngredients, from, to).map((x, i) => ({
+      ...x,
+      sortOrder: i + 1,
+    }));
+
+    setRecipeIngredients(next);
+    await commitReorder(next);
+  }
+
+  const unitsLoaded = unitOptions.length > 0;
 
   return (
     <div className="space-y-6">
@@ -95,7 +211,7 @@ export default function RecipesPage() {
         <div>
           <h2 className="text-2xl font-semibold tracking-tight">Recipes</h2>
           <p className="text-sm text-slate-600">
-            Create and edit recipes. Attach ingredients with qty/unit.
+            Create and edit recipes. Attach ingredients with qty/unit. Drag to reorder.
           </p>
         </div>
         <Button
@@ -103,6 +219,7 @@ export default function RecipesPage() {
           onClick={async () => {
             await loadRecipes();
             await loadAllIngredients();
+            await loadUnits();
           }}
         >
           Refresh
@@ -112,6 +229,12 @@ export default function RecipesPage() {
       {recipesError && (
         <div className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700">
           {recipesError}
+        </div>
+      )}
+
+      {unitsError && (
+        <div className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700">
+          Units error: {unitsError}
         </div>
       )}
 
@@ -136,6 +259,7 @@ export default function RecipesPage() {
               value={createForm.name}
               onChange={(e) => setCreateForm({ ...createForm, name: e.target.value })}
               required
+              disabled={!unitsLoaded}
             />
           </Field>
 
@@ -146,18 +270,35 @@ export default function RecipesPage() {
                 step="0.001"
                 value={createForm.yieldQty}
                 onChange={(e) => setCreateForm({ ...createForm, yieldQty: Number(e.target.value) })}
+                disabled={!unitsLoaded}
               />
             </Field>
 
             <Field label="Yield unit">
-              <Input
+              <select
+                className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm"
                 value={createForm.yieldUnit}
                 onChange={(e) => setCreateForm({ ...createForm, yieldUnit: e.target.value })}
-              />
+                disabled={!unitsLoaded}
+                required
+              >
+                {/* Keep existing value visible even if unit list doesn't contain it yet */}
+                {!unitOptions.some((u) => u.abbreviation === createForm.yieldUnit) && (
+                  <option value={createForm.yieldUnit}>{createForm.yieldUnit}</option>
+                )}
+
+                {unitOptions.map((u) => (
+                  <option key={u.abbreviation} value={u.abbreviation}>
+                    {labelUnit(u)}
+                  </option>
+                ))}
+              </select>
             </Field>
           </div>
 
-          <Button type="submit">Add recipe</Button>
+          <Button type="submit" disabled={!unitsLoaded}>
+            Add recipe
+          </Button>
         </form>
       </Card>
 
@@ -207,6 +348,7 @@ export default function RecipesPage() {
                           setRecipesError(String(e?.message ?? e));
                         }
                       }}
+                      disabled={!unitsLoaded}
                     >
                       Edit
                     </Button>
@@ -218,6 +360,9 @@ export default function RecipesPage() {
                           setEditingId(null);
                           setRiError("");
                           setRecipeIngredients([]);
+                          setDraggingId(null);
+                          setIsReordering(false);
+                          setDropIndicator(null);
                         }}
                       >
                         Cancel
@@ -249,6 +394,7 @@ export default function RecipesPage() {
                           value={editForm.name}
                           onChange={(e) => setEditForm({ ...editForm, name: e.target.value })}
                           required
+                          disabled={!unitsLoaded}
                         />
                       </Field>
 
@@ -261,18 +407,34 @@ export default function RecipesPage() {
                             onChange={(e) =>
                               setEditForm({ ...editForm, yieldQty: Number(e.target.value) })
                             }
+                            disabled={!unitsLoaded}
                           />
                         </Field>
 
                         <Field label="Yield unit">
-                          <Input
+                          <select
+                            className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm"
                             value={editForm.yieldUnit}
                             onChange={(e) => setEditForm({ ...editForm, yieldUnit: e.target.value })}
-                          />
+                            disabled={!unitsLoaded}
+                            required
+                          >
+                            {!unitOptions.some((u) => u.abbreviation === editForm.yieldUnit) && (
+                              <option value={editForm.yieldUnit}>{editForm.yieldUnit}</option>
+                            )}
+
+                            {unitOptions.map((u) => (
+                              <option key={u.abbreviation} value={u.abbreviation}>
+                                {labelUnit(u)}
+                              </option>
+                            ))}
+                          </select>
                         </Field>
                       </div>
 
-                      <Button type="submit">Save changes</Button>
+                      <Button type="submit" disabled={!unitsLoaded}>
+                        Save changes
+                      </Button>
                     </form>
 
                     {/* Recipe Ingredients */}
@@ -308,6 +470,7 @@ export default function RecipesPage() {
                               setAddRiForm({ ...addRiForm, ingredientId: e.target.value })
                             }
                             required
+                            disabled={isReordering || !unitsLoaded}
                           >
                             <option value="" disabled>
                               Select…
@@ -325,19 +488,39 @@ export default function RecipesPage() {
                             type="number"
                             step="0.001"
                             value={addRiForm.qty}
-                            onChange={(e) => setAddRiForm({ ...addRiForm, qty: Number(e.target.value) })}
+                            onChange={(e) =>
+                              setAddRiForm({ ...addRiForm, qty: Number(e.target.value) })
+                            }
+                            disabled={isReordering || !unitsLoaded}
                           />
                         </Field>
 
                         <Field label="Unit">
-                          <Input
+                          <select
+                            className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm"
                             value={addRiForm.unit}
                             onChange={(e) => setAddRiForm({ ...addRiForm, unit: e.target.value })}
-                          />
+                            disabled={isReordering || !unitsLoaded}
+                            required
+                          >
+                            {/* Keep current visible even if not present in unit list */}
+                            {!unitOptions.some((u) => u.abbreviation === addRiForm.unit) && (
+                              <option value={addRiForm.unit}>{addRiForm.unit}</option>
+                            )}
+
+                            {unitOptions.map((u) => (
+                              <option key={u.abbreviation} value={u.abbreviation}>
+                                {labelUnit(u)}
+                              </option>
+                            ))}
+                          </select>
                         </Field>
 
                         <div className="flex items-end">
-                          <Button type="submit" disabled={!addRiForm.ingredientId}>
+                          <Button
+                            type="submit"
+                            disabled={!addRiForm.ingredientId || isReordering || !unitsLoaded}
+                          >
                             Add
                           </Button>
                         </div>
@@ -347,88 +530,179 @@ export default function RecipesPage() {
                       {recipeIngredients.length === 0 ? (
                         <p className="text-sm text-slate-600">No ingredients attached yet.</p>
                       ) : (
-                        <div className="space-y-2">
-                          {recipeIngredients.map((ri) => (
-                            <div
-                              key={ri.id}
-                              className="flex flex-col gap-2 rounded-xl border border-slate-200 p-3 md:flex-row md:items-end md:justify-between"
-                            >
-                              <div className="min-w-0 flex-1">
-                                <div className="font-medium">{ri.ingredientName}</div>
-                                <div className="text-xs text-slate-500">Sort: {ri.sortOrder}</div>
-                              </div>
-
-                              <div className="grid grid-cols-2 gap-2 md:flex md:gap-2">
-                                <div>
-                                  <div className="text-xs text-slate-500">Qty</div>
-                                  <Input
-                                    type="number"
-                                    step="0.001"
-                                    value={ri.qty}
-                                    onChange={(e) => {
-                                      const v = Number(e.target.value);
-                                      setRecipeIngredients((prev) =>
-                                        prev.map((x) => (x.id === ri.id ? { ...x, qty: v } : x))
-                                      );
-                                    }}
-                                  />
-                                </div>
-
-                                <div>
-                                  <div className="text-xs text-slate-500">Unit</div>
-                                  <Input
-                                    value={ri.unit}
-                                    onChange={(e) => {
-                                      const v = e.target.value;
-                                      setRecipeIngredients((prev) =>
-                                        prev.map((x) => (x.id === ri.id ? { ...x, unit: v } : x))
-                                      );
-                                    }}
-                                  />
-                                </div>
-                              </div>
-
-                              <div className="flex gap-2">
-                                <Button
-                                  variant="secondary"
-                                  onClick={async () => {
-                                    if (!editingId) return;
-
-                                    setRiError("");
-                                    try {
-                                      await updateRecipeIngredient(editingId, ri.id, {
-                                        qty: ri.qty,
-                                        unit: ri.unit,
-                                        sortOrder: ri.sortOrder,
-                                      });
-                                      await loadRecipeIngredients(editingId);
-                                    } catch (e: any) {
-                                      setRiError(String(e?.message ?? e));
-                                    }
-                                  }}
-                                >
-                                  Save
-                                </Button>
-
-                                <Button
-                                  variant="danger"
-                                  onClick={async () => {
-                                    if (!editingId) return;
-
-                                    setRiError("");
-                                    try {
-                                      await deleteRecipeIngredient(editingId, ri.id);
-                                      setRecipeIngredients((prev) => prev.filter((x) => x.id !== ri.id));
-                                    } catch (e: any) {
-                                      setRiError(String(e?.message ?? e));
-                                    }
-                                  }}
-                                >
-                                  Remove
-                                </Button>
-                              </div>
+                        <div
+                          className="relative space-y-2"
+                          onDragLeave={() => {
+                            setDropIndicator(null);
+                          }}
+                        >
+                          {isReordering && (
+                            <div className="absolute inset-0 z-10 flex items-center justify-center rounded-xl bg-white/60 backdrop-blur-sm text-sm text-slate-700">
+                              Saving order…
                             </div>
-                          ))}
+                          )}
+
+                          {recipeIngredients.map((ri) => {
+                            const showBefore =
+                              dropIndicator?.overId === ri.id && dropIndicator.position === "before";
+                            const showAfter =
+                              dropIndicator?.overId === ri.id && dropIndicator.position === "after";
+
+                            return (
+                              <div key={ri.id} className="relative">
+                                {showBefore && (
+                                  <div className="pointer-events-none absolute -top-2 left-0 right-0 z-20 flex items-center gap-2">
+                                    <div className="h-2 w-2 rounded-full bg-sky-500" />
+                                    <div className="h-[2px] flex-1 rounded bg-sky-500" />
+                                  </div>
+                                )}
+
+                                <div
+                                  draggable={!isReordering && unitsLoaded}
+                                  onDragStart={(e) => {
+                                    setDraggingId(ri.id);
+                                    setDropIndicator(null);
+                                    e.dataTransfer.effectAllowed = "move";
+                                  }}
+                                  onDragEnd={() => {
+                                    setDraggingId(null);
+                                    setDropIndicator(null);
+                                  }}
+                                  onDragOver={(e) => {
+                                    e.preventDefault();
+                                    if (!draggingId || isReordering) return;
+
+                                    const rowEl = e.currentTarget as HTMLDivElement;
+                                    const pos = computeDropPosition(e, rowEl);
+
+                                    if (draggingId === ri.id) {
+                                      setDropIndicator(null);
+                                      return;
+                                    }
+
+                                    setDropIndicator({ overId: ri.id, position: pos });
+                                  }}
+                                  onDrop={async (e) => {
+                                    e.preventDefault();
+                                    if (!draggingId || isReordering) return;
+
+                                    const pos =
+                                      dropIndicator?.overId === ri.id ? dropIndicator.position : "before";
+
+                                    await handleDrop(ri.id, pos);
+                                  }}
+                                  className={[
+                                    "flex flex-col gap-2 rounded-xl border border-slate-200 p-3 md:flex-row md:items-end md:justify-between",
+                                    isReordering ? "pointer-events-none" : "",
+                                    draggingId === ri.id ? "opacity-70 shadow-md" : "hover:border-slate-300",
+                                  ].join(" ")}
+                                >
+                                  <div className="min-w-0 flex-1 flex items-start gap-3">
+                                    <div className="select-none text-slate-400 cursor-grab active:cursor-grabbing">
+                                      ⋮⋮
+                                    </div>
+                                    <div className="min-w-0">
+                                      <div className="font-medium">{ri.ingredientName}</div>
+                                      <div className="text-xs text-slate-500">Sort: {ri.sortOrder}</div>
+                                    </div>
+                                  </div>
+
+                                  <div className="grid grid-cols-2 gap-2 md:flex md:gap-2">
+                                    <div>
+                                      <div className="text-xs text-slate-500">Qty</div>
+                                      <Input
+                                        type="number"
+                                        step="0.001"
+                                        value={ri.qty}
+                                        disabled={isReordering || !unitsLoaded}
+                                        onChange={(e) => {
+                                          const v = Number(e.target.value);
+                                          setRecipeIngredients((prev) =>
+                                            prev.map((x) => (x.id === ri.id ? { ...x, qty: v } : x))
+                                          );
+                                        }}
+                                      />
+                                    </div>
+
+                                    <div>
+                                      <div className="text-xs text-slate-500">Unit</div>
+                                      <select
+                                        className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm"
+                                        value={ri.unit}
+                                        disabled={isReordering || !unitsLoaded}
+                                        onChange={(e) => {
+                                          const v = e.target.value;
+                                          setRecipeIngredients((prev) =>
+                                            prev.map((x) => (x.id === ri.id ? { ...x, unit: v } : x))
+                                          );
+                                        }}
+                                        required
+                                      >
+                                        {!unitOptions.some((u) => u.abbreviation === ri.unit) && (
+                                          <option value={ri.unit}>{ri.unit}</option>
+                                        )}
+
+                                        {unitOptions.map((u) => (
+                                          <option key={u.abbreviation} value={u.abbreviation}>
+                                            {labelUnit(u)}
+                                          </option>
+                                        ))}
+                                      </select>
+                                    </div>
+                                  </div>
+
+                                  <div className="flex gap-2">
+                                    <Button
+                                      variant="secondary"
+                                      disabled={isReordering || !unitsLoaded}
+                                      onClick={async () => {
+                                        if (!editingId) return;
+
+                                        setRiError("");
+                                        try {
+                                          await updateRecipeIngredient(editingId, ri.id, {
+                                            qty: ri.qty,
+                                            unit: ri.unit,
+                                            sortOrder: ri.sortOrder,
+                                          });
+                                          await loadRecipeIngredients(editingId);
+                                        } catch (e: any) {
+                                          setRiError(String(e?.message ?? e));
+                                        }
+                                      }}
+                                    >
+                                      Save
+                                    </Button>
+
+                                    <Button
+                                      variant="danger"
+                                      disabled={isReordering || !unitsLoaded}
+                                      onClick={async () => {
+                                        if (!editingId) return;
+
+                                        setRiError("");
+                                        try {
+                                          await deleteRecipeIngredient(editingId, ri.id);
+                                          setRecipeIngredients((prev) => prev.filter((x) => x.id !== ri.id));
+                                        } catch (e: any) {
+                                          setRiError(String(e?.message ?? e));
+                                        }
+                                      }}
+                                    >
+                                      Remove
+                                    </Button>
+                                  </div>
+                                </div>
+
+                                {showAfter && (
+                                  <div className="pointer-events-none absolute -bottom-2 left-0 right-0 z-20 flex items-center gap-2">
+                                    <div className="h-2 w-2 rounded-full bg-sky-500" />
+                                    <div className="h-[2px] flex-1 rounded bg-sky-500" />
+                                  </div>
+                                )}
+                              </div>
+                            );
+                          })}
                         </div>
                       )}
                     </Card>

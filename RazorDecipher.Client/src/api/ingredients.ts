@@ -50,7 +50,8 @@ export type DensitySuggestRequest = {
   ingredientName: string;
   brand?: string | null;
   notes?: string | null;
-  locale?: string; // default US
+  locale?: string;
+  defaultUnitAbbreviation?: string | null; // NEW
 };
 
 export type DensitySuggestion = {
@@ -70,5 +71,6 @@ export function suggestDensity(req: DensitySuggestRequest) {
   return apiPost<DensitySuggestResponse>("/api/density/suggest", {
     ...req,
     locale: req.locale ?? "US",
+    defaultUnitAbbreviation: req.defaultUnitAbbreviation ?? null,
   });
 }

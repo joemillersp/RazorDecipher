@@ -66,6 +66,10 @@ export type UpdateRecipeIngredientRequest = {
   sortOrder: number;
 };
 
+export type ReorderRecipeIngredientsRequest = {
+  orderedIds: string[];
+};
+
 export function getRecipeIngredients(recipeId: string) {
   return apiGet<RecipeIngredientListItem[]>(`/api/recipes/${recipeId}/ingredients`);
 }
@@ -84,4 +88,8 @@ export function updateRecipeIngredient(
 
 export function deleteRecipeIngredient(recipeId: string, recipeIngredientId: string) {
   return apiDelete(`/api/recipes/${recipeId}/ingredients/${recipeIngredientId}`);
+}
+
+export function reorderRecipeIngredients(recipeId: string, req: ReorderRecipeIngredientsRequest) {
+  return apiPut(`/api/recipes/${recipeId}/ingredients/reorder`, req);
 }
