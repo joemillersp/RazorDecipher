@@ -26,6 +26,12 @@
         Guid Id,
         string Name,
         string DefaultUnit,
-        DateTime UpdatedUtc
+        DateTime UpdatedUtc,
+        bool IsGeneral,
+        string? Brand,
+        decimal? DensityMassValue,
+        string? DensityMassUnit,
+        decimal? DensityVolumeValue,
+        string? DensityVolumeUnit
     );
 }

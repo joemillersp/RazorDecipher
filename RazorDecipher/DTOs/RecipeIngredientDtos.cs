@@ -20,4 +20,8 @@
         string Unit,
         int SortOrder
     );
+
+    public record ReorderRecipeIngredientsRequest(
+        List<Guid> OrderedIds
+    );
 }

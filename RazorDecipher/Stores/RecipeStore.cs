@@ -228,4 +228,39 @@ public class RecipeStore
 
         await _db.SaveChangesAsync();
     }
+
+    public async Task ReorderIngredientsAsync(ClaimsPrincipal user, Guid recipeId, ReorderRecipeIngredientsRequest req)
+    {
+        var userId = UserIdOrThrow(user);
+
+        if (req.OrderedIds == null || req.OrderedIds.Count == 0)
+            throw new ArgumentException("OrderedIds is required.");
+
+        // Ensure recipe belongs to user
+        var recipe = await _db.Recipes.SingleOrDefaultAsync(r => r.Id == recipeId && r.UserId == userId);
+        if (recipe is null) throw new KeyNotFoundException("Recipe not found.");
+
+        // Load current recipe ingredients
+        var items = await _db.RecipeIngredients
+            .Where(x => x.RecipeId == recipeId)
+            .ToListAsync();
+
+        // Validate: same set of IDs (no missing/extra)
+        var currentIds = items.Select(x => x.Id).ToHashSet();
+        var requestedIds = req.OrderedIds.ToHashSet();
+
+        if (!currentIds.SetEquals(requestedIds))
+            throw new InvalidOperationException("OrderedIds must match the recipe's ingredient IDs exactly.");
+
+        // Apply sort order
+        for (int i = 0; i < req.OrderedIds.Count; i++)
+        {
+            var id = req.OrderedIds[i];
+            var ri = items.Single(x => x.Id == id);
+            ri.SortOrder = i + 1; // 1-based
+        }
+
+        recipe.UpdatedUtc = DateTime.UtcNow;
+        await _db.SaveChangesAsync();
+    }
 }

@@ -30,10 +30,20 @@ public class IngredientStore
             .Where(i => i.UserId == userId)
             .OrderBy(i => i.Name)
             .Select(i => new IngredientListItem(
-                i.Id, i.Name, i.DefaultUnit, i.UpdatedUtc
+                i.Id,
+                i.Name,
+                i.DefaultUnit,
+                i.UpdatedUtc,
+                i.IsGeneral,
+                i.Brand,
+                i.DensityMassValue,
+                i.DensityMassUnit,
+                i.DensityVolumeValue,
+                i.DensityVolumeUnit
             ))
             .ToListAsync();
     }
+
 
     public async Task CreateAsync(System.Security.Claims.ClaimsPrincipal user, CreateIngredientRequest req)
     {
@@ -43,14 +53,24 @@ public class IngredientStore
         {
             Id = Guid.NewGuid(),
             UserId = userId,
+
             Name = req.Name.Trim(),
             DefaultUnit = req.DefaultUnit.Trim(),
-            UpdatedUtc = DateTime.UtcNow
+            UpdatedUtc = DateTime.UtcNow,
+
+            IsGeneral = req.IsGeneral,
+            Brand = req.IsGeneral ? null : (string.IsNullOrWhiteSpace(req.Brand) ? null : req.Brand.Trim()),
+
+            DensityMassValue = req.DensityMassValue,
+            DensityMassUnit = string.IsNullOrWhiteSpace(req.DensityMassUnit) ? null : req.DensityMassUnit.Trim(),
+            DensityVolumeValue = req.DensityVolumeValue,
+            DensityVolumeUnit = string.IsNullOrWhiteSpace(req.DensityVolumeUnit) ? null : req.DensityVolumeUnit.Trim(),
         };
 
         _db.Ingredients.Add(ingredient);
         await _db.SaveChangesAsync();
     }
+
 
     public async Task UpdateAsync(System.Security.Claims.ClaimsPrincipal user, Guid id, UpdateIngredientRequest req)
     {
@@ -64,8 +84,17 @@ public class IngredientStore
         ingredient.DefaultUnit = req.DefaultUnit.Trim();
         ingredient.UpdatedUtc = DateTime.UtcNow;
 
+        ingredient.IsGeneral = req.IsGeneral;
+        ingredient.Brand = req.IsGeneral ? null : (string.IsNullOrWhiteSpace(req.Brand) ? null : req.Brand.Trim());
+
+        ingredient.DensityMassValue = req.DensityMassValue;
+        ingredient.DensityMassUnit = string.IsNullOrWhiteSpace(req.DensityMassUnit) ? null : req.DensityMassUnit.Trim();
+        ingredient.DensityVolumeValue = req.DensityVolumeValue;
+        ingredient.DensityVolumeUnit = string.IsNullOrWhiteSpace(req.DensityVolumeUnit) ? null : req.DensityVolumeUnit.Trim();
+
         await _db.SaveChangesAsync();
     }
+
 
     public async Task DeleteAsync(System.Security.Claims.ClaimsPrincipal user, Guid id)
     {

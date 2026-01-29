@@ -6,8 +6,10 @@ public record DensitySuggestRequest(
     string IngredientName,
     string? Brand = null,
     string? Notes = null,
-    string Locale = "US"
+    string Locale = "US",
+    string? DefaultUnitAbbreviation = null // NEW (can be mass OR volume)
 );
+
 
 public record DensitySuggestion(
     [property: JsonPropertyName("massValue")]

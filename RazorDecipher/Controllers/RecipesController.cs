@@ -68,4 +68,11 @@ public class RecipesController : ControllerBase
         await _recipeStore.RemoveIngredientAsync(User, id, riId);
         return NoContent();
     }
+
+    [HttpPut("{id:guid}/ingredients/reorder")]
+    public async Task<IActionResult> ReorderIngredients(Guid id, [FromBody] ReorderRecipeIngredientsRequest req)
+    {
+        await _recipeStore.ReorderIngredientsAsync(User, id, req);
+        return NoContent();
+    }
 }

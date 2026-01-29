@@ -3,6 +3,7 @@ using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using RazorDecipher.Common.Units;
 using RazorDecipher.DTOs;
 
 namespace RazorDecipher.Services;
@@ -40,6 +41,22 @@ public sealed class OpenAiDensitySuggestionService : IDensitySuggestionService
         _model = config["OpenAI:Model"] ?? "gpt-4o-mini";
     }
 
+    private static DensitySuggestResponse ValidateOrThrow(DensitySuggestResponse res)
+    {
+        foreach (var s in res.Suggestions)
+        {
+            var mu = Units.FromAbbreviation(s.MassUnit);
+            var vu = Units.FromAbbreviation(s.VolumeUnit);
+
+            if (mu is null || mu.Kind != UnitKind.Mass)
+                throw new InvalidOperationException($"Invalid mass unit returned: '{s.MassUnit}'");
+
+            if (vu is null || vu.Kind != UnitKind.Volume)
+                throw new InvalidOperationException($"Invalid volume unit returned: '{s.VolumeUnit}'");
+        }
+        return res;
+    }
+
     public async Task<DensitySuggestResponse> SuggestAsync(DensitySuggestRequest req, CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(req.IngredientName))
@@ -51,7 +68,9 @@ public sealed class OpenAiDensitySuggestionService : IDensitySuggestionService
         var jsonSchemaPayload = BuildJsonSchemaPayload(_model, instructions, userText, schemaObject);
 
         var jsonText = await SendAndExtractOutputTextAsync(jsonSchemaPayload, ct);
-        return DeserializeOrThrow(jsonText);
+
+        var parsed = DeserializeOrThrow(jsonText);
+        return ValidateOrThrow(parsed);
     }
 
     // ---------- payload builders ----------
@@ -150,10 +169,26 @@ public sealed class OpenAiDensitySuggestionService : IDensitySuggestionService
 
     private static (string instructions, string userText, object schema) BuildPromptAndSchema(DensitySuggestRequest req)
     {
-        var allowedMass = new[] { "g", "oz", "lb" };
-        var allowedVol = new[] { "ml", "tsp", "tbsp", "cup", "pt", "qt", "gal", "l" };
+        var allowedMass = Units.MassUnits.Select(u => u.Abbreviation).ToArray();
+        var allowedVol = Units.VolumeUnits.Select(u => u.Abbreviation).ToArray();
 
-        // Strict JSON Schema (no extra keys)
+        // Determine whether DefaultUnitAbbreviation is one of OUR units
+        var duAbbr = req.DefaultUnitAbbreviation?.Trim();
+        var defaultUnit = string.IsNullOrWhiteSpace(duAbbr) ? null : Units.FromAbbreviation(duAbbr);
+
+        var lockMassUnit = defaultUnit is not null && defaultUnit.Kind == UnitKind.Mass;
+        var lockVolUnit = defaultUnit is not null && defaultUnit.Kind == UnitKind.Volume;
+
+        // massUnit: lock if default is mass, else allow all canonical mass units
+        object massUnitSchema = lockMassUnit
+            ? new { type = "string", @enum = new[] { defaultUnit!.Abbreviation } }
+            : new { type = "string", @enum = allowedMass };
+
+        // volumeUnit: lock if default is volume, else allow all canonical volume units
+        object volumeUnitSchema = lockVolUnit
+            ? new { type = "string", @enum = new[] { defaultUnit!.Abbreviation } }
+            : new { type = "string", @enum = allowedVol };
+
         var schema = new
         {
             type = "object",
@@ -172,18 +207,19 @@ public sealed class OpenAiDensitySuggestionService : IDensitySuggestionService
                         properties = new
                         {
                             massValue = new { type = "number" },
-                            massUnit = new { type = "string", @enum = allowedMass },
-                            volumeValue = new { type = "number" },
-                            volumeUnit = new { type = "string", @enum = allowedVol },
-                            confidence = new { type = "string", @enum = new[] { "high", "medium", "low" } },
+                            massUnit = massUnitSchema,
 
-                            // MUST be required, but can be null
+                            // ALWAYS denominator is 1 volume unit
+                            volumeValue = new { type = "number", @enum = new[] { 1 } }, // enum works reliably with strict schemas
+                            volumeUnit = volumeUnitSchema,
+
+                            confidence = new { type = "string", @enum = new[] { "high", "medium", "low" } },
                             note = new { type = new object[] { "string", "null" } }
                         },
                         required = new[]
                         {
-                            "massValue", "massUnit", "volumeValue", "volumeUnit", "confidence", "note"
-                        }
+                        "massValue","massUnit","volumeValue","volumeUnit","confidence","note"
+                    }
                     }
                 }
             },
@@ -191,14 +227,21 @@ public sealed class OpenAiDensitySuggestionService : IDensitySuggestionService
         };
 
         var instructions =
-          "Return ONLY valid JSON matching the provided JSON Schema. " +
-          "Top-level must be an object with exactly one key: suggestions. " +
-          "Use unit abbreviations only (g, oz, lb, ml, tsp, tbsp, cup, pt, qt, gal, l). " +
-          "confidence must be one of: high, medium, low.";
+            "Return ONLY valid JSON matching the provided JSON Schema. " +
+            "Express density strictly as MASS PER 1 VOLUME (volumeValue MUST be 1). " +
+            "Use ONLY unit abbreviations from the schema enums (canonical application units).";
 
         var userText = new StringBuilder()
             .AppendLine($"Ingredient: {req.IngredientName}")
             .AppendLine($"Locale: {req.Locale}")
+            .AppendLine(string.IsNullOrWhiteSpace(req.Brand) ? null : $"Brand: {req.Brand}")
+            .AppendLine(string.IsNullOrWhiteSpace(req.Notes) ? null : $"Notes: {req.Notes}")
+            .AppendLine(defaultUnit is null
+                ? "DefaultUnitAbbreviation was not provided or not recognized; choose a sensible volume denominator (cup/tbsp/tsp/ml/etc.)."
+                : $"DefaultUnitAbbreviation: '{defaultUnit.Abbreviation}' ({defaultUnit.Kind}). " +
+                  (lockVolUnit
+                    ? "Lock volumeUnit to this unit. volumeValue is 1."
+                    : "Lock massUnit to this unit. volumeValue is 1; choose a sensible volumeUnit."))
             .ToString();
 
         return (instructions, userText, schema);

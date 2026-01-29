@@ -60,6 +60,7 @@ builder.Services.AddHttpClient<IDensitySuggestionService, OpenAiDensitySuggestio
 //Stores
 builder.Services.AddScoped<IngredientStore>();
 builder.Services.AddScoped<RecipeStore>();
+builder.Services.AddSingleton<UnitStore>(); // Singleton is fine because it’s static data.
 
 // ? Swagger services
 builder.Services.AddEndpointsApiExplorer();
