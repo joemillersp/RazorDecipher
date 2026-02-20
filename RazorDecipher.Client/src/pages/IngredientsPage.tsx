@@ -1,12 +1,14 @@
 import { useEffect, useMemo, useState } from "react";
+import { useNavigate } from "react-router-dom";
+
 import Card from "../components/Card";
 import Button from "../components/Button";
 import Field from "../components/Field";
 import Input from "../components/Input";
+
 import {
   createIngredient,
   getIngredients,
-  updateIngredient,
   deleteIngredient,
   suggestDensity,
   type IngredientListItem,
@@ -39,6 +41,8 @@ type SuggestMeta = {
 const emptySuggestMeta: SuggestMeta = { note: null, confidence: null };
 
 export default function IngredientsPage() {
+  const nav = useNavigate();
+
   const [items, setItems] = useState<IngredientListItem[]>([]);
   const [error, setError] = useState("");
 
@@ -69,24 +73,15 @@ export default function IngredientsPage() {
   const isMassAbbr = (abbr: string) => massUnits.some((u) => u.abbreviation === abbr);
   const isVolumeAbbr = (abbr: string) => volumeUnits.some((u) => u.abbreviation === abbr);
 
-  // Forms
+  // CREATE form
   const [form, setForm] = useState<UpsertIngredientRequest>(emptyIngredient);
-  const [editingId, setEditingId] = useState<string | null>(null);
-  const [editForm, setEditForm] = useState<UpsertIngredientRequest>(emptyIngredient);
 
-  // Suggest density busy state
+  // Suggest density busy state + note
   const [suggestBusy, setSuggestBusy] = useState(false);
-
-  // Suggest note state: split so create/edit never bleed
   const [createSuggest, setCreateSuggest] = useState<SuggestMeta>(emptySuggestMeta);
-  const [editSuggest, setEditSuggest] = useState<SuggestMeta>(emptySuggestMeta);
 
   function resetCreateSuggest() {
     setCreateSuggest(emptySuggestMeta);
-  }
-
-  function resetEditSuggest() {
-    setEditSuggest(emptySuggestMeta);
   }
 
   function sanitizeUpsert(x: UpsertIngredientRequest): UpsertIngredientRequest {
@@ -102,7 +97,8 @@ export default function IngredientsPage() {
       densityMassUnit: x.densityMassUnit?.trim() || null,
       densityVolumeUnit: x.densityVolumeUnit?.trim() || null,
       densityMassValue: x.densityMassValue,
-      densityVolumeValue: x.densityVolumeUnit && x.densityMassUnit && x.densityMassValue != null ? 1 : x.densityVolumeValue,
+      densityVolumeValue:
+        x.densityVolumeUnit && x.densityMassUnit && x.densityMassValue != null ? 1 : x.densityVolumeValue,
     };
   }
 
@@ -123,7 +119,6 @@ export default function IngredientsPage() {
 
       // Ensure defaultUnit isn't blank
       setForm((prev) => ({ ...prev, defaultUnit: prev.defaultUnit || "g" }));
-      setEditForm((prev) => ({ ...prev, defaultUnit: prev.defaultUnit || "g" }));
     } catch (e: any) {
       setUnitsError(String(e?.message ?? e));
     }
@@ -134,10 +129,7 @@ export default function IngredientsPage() {
     loadUnits();
   }, []);
 
-  function applyDefaultUnitSnap(
-    prev: UpsertIngredientRequest,
-    nextDefaultUnit: string
-  ): UpsertIngredientRequest {
+  function applyDefaultUnitSnap(prev: UpsertIngredientRequest, nextDefaultUnit: string): UpsertIngredientRequest {
     // If default is mass, snap mass unit to it
     if (isMassAbbr(nextDefaultUnit)) {
       return {
@@ -161,55 +153,43 @@ export default function IngredientsPage() {
     return { ...prev, defaultUnit: nextDefaultUnit };
   }
 
-  async function applyFirstSuggestionToForm(
-    target: "create" | "edit",
-    ingredientName: string,
-    brand: string | null
-  ) {
+  async function applyFirstSuggestionToCreate(ingredientName: string, brand: string | null) {
     setError("");
-    if (target === "create") resetCreateSuggest();
-    else resetEditSuggest();
+    resetCreateSuggest();
 
     setSuggestBusy(true);
     try {
-      const defaultUnitAbbreviation =
-        target === "create" ? form.defaultUnit : editForm.defaultUnit;
-
       const res = await suggestDensity({
         ingredientName,
         brand,
         notes: null,
-        defaultUnitAbbreviation,
+        defaultUnitAbbreviation: form.defaultUnit,
       });
 
       const s = res.suggestions?.[0];
       if (!s) throw new Error("No density suggestions returned.");
 
-      const patch: Partial<UpsertIngredientRequest> = {
+      setForm((prev) => ({
+        ...prev,
         densityMassValue: s.massValue,
         densityMassUnit: s.massUnit,
-        densityVolumeValue: 1, // always
+        densityVolumeValue: 1,
         densityVolumeUnit: s.volumeUnit,
-      };
+      }));
 
-      const meta: SuggestMeta = {
+      setCreateSuggest({
         note: s.note ?? null,
         confidence: s.confidence ?? null,
-      };
-
-      if (target === "create") {
-        setForm((prev) => ({ ...prev, ...patch }));
-        setCreateSuggest(meta);
-      } else {
-        setEditForm((prev) => ({ ...prev, ...patch }));
-        setEditSuggest(meta);
-      }
+      });
     } catch (e: any) {
       setError(String(e?.message ?? e));
     } finally {
       setSuggestBusy(false);
     }
   }
+
+  const hasAnyDensity =
+    form.densityMassValue != null || !!form.densityMassUnit || !!form.densityVolumeUnit;
 
   return (
     <div className="space-y-6">
@@ -218,15 +198,6 @@ export default function IngredientsPage() {
           <h2 className="text-2xl font-semibold tracking-tight">Ingredients</h2>
           <p className="text-sm text-slate-600">Your ingredient library (used by recipes).</p>
         </div>
-        <Button
-          variant="secondary"
-          onClick={async () => {
-            await load();
-            await loadUnits();
-          }}
-        >
-          Refresh
-        </Button>
       </div>
 
       {error && (
@@ -329,20 +300,19 @@ export default function IngredientsPage() {
             )}
           </div>
 
+          {/* Density block, but visually tighter + less verbose */}
           <div className="rounded-xl border border-slate-200 p-4 space-y-3">
             <div className="flex items-center justify-between gap-3">
               <div>
                 <div className="font-semibold">Density (optional)</div>
-                <div className="text-sm text-slate-600">
-                  Needed only for weight ↔ volume conversions.
-                </div>
+                <div className="text-sm text-slate-600">Only for weight ↔ volume conversions.</div>
               </div>
 
               <Button
                 type="button"
                 variant="secondary"
                 disabled={!unitsLoaded || suggestBusy || !form.name.trim()}
-                onClick={() => applyFirstSuggestionToForm("create", form.name, form.brand)}
+                onClick={() => applyFirstSuggestionToCreate(form.name, form.brand)}
               >
                 {suggestBusy ? "Suggesting..." : "Suggest density"}
               </Button>
@@ -384,7 +354,7 @@ export default function IngredientsPage() {
                 </select>
               </Field>
 
-              <Field label="Volume value (always 1)">
+              <Field label="Volume value">
                 <Input value={1} disabled />
               </Field>
 
@@ -395,7 +365,11 @@ export default function IngredientsPage() {
                   disabled={!unitsLoaded}
                   onChange={(e) => {
                     resetCreateSuggest();
-                    setForm({ ...form, densityVolumeUnit: e.target.value || null, densityVolumeValue: 1 });
+                    setForm({
+                      ...form,
+                      densityVolumeUnit: e.target.value || null,
+                      densityVolumeValue: 1,
+                    });
                   }}
                 >
                   <option value="">—</option>
@@ -411,8 +385,7 @@ export default function IngredientsPage() {
             {createSuggest.note && (
               <div className="text-sm text-slate-600">
                 <span className="font-medium">AI note</span>
-                {createSuggest.confidence ? ` (${createSuggest.confidence})` : ""}:{" "}
-                {createSuggest.note}
+                {createSuggest.confidence ? ` (${createSuggest.confidence})` : ""}: {createSuggest.note}
               </div>
             )}
           </div>
@@ -424,272 +397,97 @@ export default function IngredientsPage() {
       </Card>
 
       {/* LIST */}
-      <Card title="My ingredients">
+      <Card
+        title="My ingredients"
+        right={
+          <div className="text-sm text-slate-600">
+            {items.length} total
+          </div>
+        }
+      >
         {items.length === 0 ? (
           <p className="text-sm text-slate-600">No ingredients yet.</p>
         ) : (
-          <div className="space-y-3">
-            {items.map((i) => (
-              <div key={i.id} className="rounded-xl border border-slate-200 p-4">
-                <div className="flex flex-col gap-3 md:flex-row md:items-start md:justify-between">
-                  <div className="space-y-1">
-                    <div className="font-semibold">
-                      {i.name}
-                      {!i.isGeneral && i.brand ? (
-                        <span className="ml-2 text-sm font-normal text-slate-600">({i.brand})</span>
-                      ) : null}
-                    </div>
+          <div className="overflow-x-auto">
+            <table className="w-full border-separate border-spacing-0">
+              <thead>
+                <tr className="text-left text-xs text-slate-500">
+                  <th className="border-b border-slate-200 py-2 pr-3">Name</th>
+                  <th className="border-b border-slate-200 py-2 pr-3">Default</th>
+                  <th className="border-b border-slate-200 py-2 pr-3">Density</th>
+                  <th className="border-b border-slate-200 py-2 pr-3">Used</th>
+                  <th className="border-b border-slate-200 py-2 text-right">Actions</th>
+                </tr>
+              </thead>
 
-                    <div className="text-sm text-slate-700">Default Unit: {i.defaultUnit}</div>
+              <tbody className="text-sm">
+                {items.map((i) => {
+                  const used = i.recipesCount ?? 0;
 
-                    {i.densityMassValue != null &&
-                      i.densityMassUnit &&
-                      i.densityVolumeUnit && (
-                        <div className="text-sm text-slate-700">
-                          Density: {i.densityMassValue} {i.densityMassUnit} per 1 {i.densityVolumeUnit}
-                        </div>
-                      )}
-                  </div>
+                  const density =
+                    i.densityMassValue != null && i.densityMassUnit && i.densityVolumeUnit
+                      ? `${i.densityMassValue} ${i.densityMassUnit} / 1 ${i.densityVolumeUnit}`
+                      : "—";
 
-                  <div className="flex gap-2">
-                    <Button
-                      variant="secondary"
-                      disabled={!unitsLoaded}
-                      onClick={() => {
-                        resetEditSuggest();
-                        setEditingId(i.id);
-                        setEditForm({
-                          name: i.name,
-                          defaultUnit: i.defaultUnit,
-                          isGeneral: i.isGeneral,
-                          brand: i.brand,
+                  const name = !i.isGeneral && i.brand ? `${i.name} (${i.brand})` : i.name;
 
-                          densityMassValue: i.densityMassValue,
-                          densityMassUnit: i.densityMassUnit,
-                          densityVolumeValue: 1,
-                          densityVolumeUnit: i.densityVolumeUnit,
-                        });
-                      }}
-                    >
-                      Edit
-                    </Button>
+                  return (
+                    <tr key={i.id} className="hover:bg-slate-50">
+                      <td className="border-b border-slate-100 py-2 pr-3 font-medium text-slate-900">
+                        {name}
+                      </td>
 
-                    <Button
-                      variant="danger"
-                      disabled={!unitsLoaded}
-                      onClick={async () => {
-                        setError("");
-                        try {
-                          if (editingId === i.id) {
-                            setEditingId(null);
-                            resetEditSuggest();
-                          }
-                          await deleteIngredient(i.id);
-                          setItems((prev) => prev.filter((x) => x.id !== i.id));
-                        } catch (e: any) {
-                          setError(String(e?.message ?? e));
-                        }
-                      }}
-                    >
-                      Delete
-                    </Button>
+                      <td className="border-b border-slate-100 py-2 pr-3 text-slate-700">
+                        {i.defaultUnit}
+                      </td>
 
-                    {editingId === i.id && (
-                      <Button
-                        variant="ghost"
-                        onClick={() => {
-                          setEditingId(null);
-                          resetEditSuggest();
-                        }}
-                      >
-                        Cancel
-                      </Button>
-                    )}
-                  </div>
-                </div>
+                      <td className="border-b border-slate-100 py-2 pr-3 text-slate-700">
+                        {density}
+                      </td>
 
-                {editingId === i.id && (
-                  <form
-                    className="mt-4 space-y-4"
-                    onSubmit={async (e) => {
-                      e.preventDefault();
-                      setError("");
-                      try {
-                        await updateIngredient(i.id, sanitizeUpsert(editForm));
-                        setEditingId(null);
-                        resetEditSuggest();
-                        await load();
-                      } catch (e: any) {
-                        setError(String(e?.message ?? e));
-                      }
-                    }}
-                  >
-                    <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-                      <Field label="Name">
-                        <Input
-                          value={editForm.name}
-                          onChange={(e) => {
-                            resetEditSuggest();
-                            setEditForm({ ...editForm, name: e.target.value });
-                          }}
-                          required
-                          disabled={!unitsLoaded}
-                        />
-                      </Field>
+                      <td className="border-b border-slate-100 py-2 pr-3 text-slate-700">
+                        {used === 0 ? "—" : `${used} recipe${used === 1 ? "" : "s"}`}
+                      </td>
 
-                      <Field label="Default unit">
-                        <select
-                          className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm"
-                          value={editForm.defaultUnit}
-                          onChange={(e) => {
-                            resetEditSuggest();
-                            setEditForm((prev) => applyDefaultUnitSnap(prev, e.target.value));
-                          }}
-                          disabled={!unitsLoaded}
-                          required
-                        >
-                          {!unitOptions.some((u) => u.abbreviation === editForm.defaultUnit) && (
-                            <option value={editForm.defaultUnit}>{editForm.defaultUnit}</option>
-                          )}
-
-                          {unitOptions.map((u) => (
-                            <option key={u.abbreviation} value={u.abbreviation}>
-                              {labelUnit(u)}
-                            </option>
-                          ))}
-                        </select>
-                      </Field>
-                    </div>
-
-                    <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-                      <Field label="General?">
-                        <label className="flex items-center gap-2 text-sm text-slate-700">
-                          <input
-                            type="checkbox"
-                            checked={editForm.isGeneral}
+                      <td className="border-b border-slate-100 py-2 text-right">
+                        <div className="inline-flex items-center gap-2">
+                          <Button
+                            variant="secondary"
                             disabled={!unitsLoaded}
-                            onChange={(e) => {
-                              resetEditSuggest();
-                              setEditForm({
-                                ...editForm,
-                                isGeneral: e.target.checked,
-                                brand: e.target.checked ? null : editForm.brand,
-                              });
-                            }}
-                          />
-                          General ingredient (no brand)
-                        </label>
-                      </Field>
+                            onClick={() => nav(`/ingredients/${i.id}`)}
+                          >
+                            Edit
+                          </Button>
 
-                      {!editForm.isGeneral && (
-                        <Field label="Brand (optional)">
-                          <Input
-                            value={editForm.brand ?? ""}
-                            disabled={!unitsLoaded}
-                            onChange={(e) => {
-                              resetEditSuggest();
-                              setEditForm({ ...editForm, brand: e.target.value });
-                            }}
-                          />
-                        </Field>
-                      )}
-                    </div>
-
-                    <div className="rounded-xl border border-slate-200 p-4 space-y-3">
-                      <div className="flex items-center justify-between gap-3">
-                        <div>
-                          <div className="font-semibold">Density (optional)</div>
-                          <div className="text-sm text-slate-600">
-                            Needed only for weight ↔ volume conversions.
-                          </div>
-                        </div>
-
-                        <Button
-                          type="button"
-                          variant="secondary"
-                          disabled={!unitsLoaded || suggestBusy || !editForm.name.trim()}
-                          onClick={() => applyFirstSuggestionToForm("edit", editForm.name, editForm.brand)}
-                        >
-                          {suggestBusy ? "Suggesting..." : "Suggest density"}
-                        </Button>
-                      </div>
-
-                      <div className="grid grid-cols-1 gap-4 md:grid-cols-4">
-                        <Field label="Mass value">
-                          <Input
-                            type="number"
-                            step="0.001"
-                            value={editForm.densityMassValue ?? ""}
-                            disabled={!unitsLoaded}
-                            onChange={(e) => {
-                              resetEditSuggest();
-                              setEditForm({
-                                ...editForm,
-                                densityMassValue: e.target.value === "" ? null : Number(e.target.value),
-                              });
-                            }}
-                          />
-                        </Field>
-
-                        <Field label="Mass unit">
-                          <select
-                            className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm"
-                            value={editForm.densityMassUnit ?? ""}
-                            disabled={!unitsLoaded}
-                            onChange={(e) => {
-                              resetEditSuggest();
-                              setEditForm({ ...editForm, densityMassUnit: e.target.value || null });
+                          <Button
+                            variant="danger"
+                            disabled={!unitsLoaded || used > 0}
+                            onClick={async () => {
+                              setError("");
+                              try {
+                                await deleteIngredient(i.id);
+                                setItems((prev) => prev.filter((x) => x.id !== i.id));
+                              } catch (e: any) {
+                                setError(String(e?.message ?? e));
+                              }
                             }}
                           >
-                            <option value="">—</option>
-                            {massUnits.map((u) => (
-                              <option key={u.abbreviation} value={u.abbreviation}>
-                                {labelUnit(u)}
-                              </option>
-                            ))}
-                          </select>
-                        </Field>
-
-                        <Field label="Volume value (always 1)">
-                          <Input value={1} disabled />
-                        </Field>
-
-                        <Field label="Volume unit">
-                          <select
-                            className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm"
-                            value={editForm.densityVolumeUnit ?? ""}
-                            disabled={!unitsLoaded}
-                            onChange={(e) => {
-                              resetEditSuggest();
-                              setEditForm({ ...editForm, densityVolumeUnit: e.target.value || null, densityVolumeValue: 1 });
-                            }}
-                          >
-                            <option value="">—</option>
-                            {volumeUnits.map((u) => (
-                              <option key={u.abbreviation} value={u.abbreviation}>
-                                {labelUnit(u)}
-                              </option>
-                            ))}
-                          </select>
-                        </Field>
-                      </div>
-
-                      {editSuggest.note && (
-                        <div className="text-sm text-slate-600">
-                          <span className="font-medium">AI note</span>
-                          {editSuggest.confidence ? ` (${editSuggest.confidence})` : ""}:{" "}
-                          {editSuggest.note}
+                            {used > 0
+                              ? `In Use `
+                              : "Delete"}
+                          </Button>
                         </div>
-                      )}
-                    </div>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
 
-                    <Button type="submit" disabled={!unitsLoaded}>
-                      Save
-                    </Button>
-                  </form>
-                )}
-              </div>
-            ))}
+            {/* small helper text */}
+            <div className="mt-2 text-xs text-slate-500">
+              Tip: Ingredients used by recipes can’t be deleted.
+            </div>
           </div>
         )}
       </Card>

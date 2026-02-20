@@ -4,6 +4,7 @@ using RazorDecipher.Controllers;
 using RazorDecipher.Data;
 using RazorDecipher.DTOs;
 using RazorDecipher.Models;
+using System.Security.Claims;
 
 namespace RazorDecipher.Stores;
 
@@ -22,7 +23,7 @@ public class IngredientStore
         => (await _users.GetUserAsync(user))?.Id
            ?? throw new UnauthorizedAccessException();
 
-    public async Task<List<IngredientListItem>> GetAllAsync(System.Security.Claims.ClaimsPrincipal user)
+    public async Task<List<IngredientListItem>> GetAllAsync(ClaimsPrincipal user)
     {
         var userId = await UserIdOrThrow(user);
 
@@ -39,7 +40,13 @@ public class IngredientStore
                 i.DensityMassValue,
                 i.DensityMassUnit,
                 i.DensityVolumeValue,
-                i.DensityVolumeUnit
+                i.DensityVolumeUnit,
+
+                // NEW: how many of *this user's recipes* include this ingredient
+                _db.RecipeIngredients.Count(ri =>
+                    ri.IngredientId == i.Id &&
+                    ri.Recipe.UserId == userId
+                )
             ))
             .ToListAsync();
     }

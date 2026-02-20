@@ -13,6 +13,8 @@ export type IngredientListItem = {
   densityMassUnit: string | null;
   densityVolumeValue: number | null;
   densityVolumeUnit: string | null;
+
+  recipesCount: number; // NEW
 };
 
 export type UpsertIngredientRequest = {

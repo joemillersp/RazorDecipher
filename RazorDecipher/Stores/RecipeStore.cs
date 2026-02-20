@@ -263,4 +263,157 @@ public class RecipeStore
         recipe.UpdatedUtc = DateTime.UtcNow;
         await _db.SaveChangesAsync();
     }
+
+    // =========================
+    // Recipe Steps
+    // =========================
+
+    public async Task<List<RecipeStepListItem>> GetStepsAsync(ClaimsPrincipal user, Guid recipeId)
+    {
+        var userId = UserIdOrThrow(user);
+
+        var exists = await _db.Recipes.AnyAsync(r => r.Id == recipeId && r.UserId == userId);
+        if (!exists) throw new KeyNotFoundException();
+
+        return await _db.RecipeSteps
+            .Where(s => s.RecipeId == recipeId && s.Recipe.UserId == userId)
+            .OrderBy(s => s.StepNumber)
+            .Select(s => new RecipeStepListItem(
+                s.Id,
+                s.StepNumber,
+                s.Text
+            ))
+            .ToListAsync();
+    }
+
+    public async Task<Guid> AddStepAsync(ClaimsPrincipal user, Guid recipeId, AddRecipeStepRequest req)
+    {
+        var userId = UserIdOrThrow(user);
+
+        if (string.IsNullOrWhiteSpace(req.Text))
+            throw new ArgumentException("Text is required.");
+
+        var recipe = await _db.Recipes
+            .SingleOrDefaultAsync(r => r.Id == recipeId && r.UserId == userId)
+            ?? throw new KeyNotFoundException();
+
+        var maxStep = await _db.RecipeSteps
+            .Where(s => s.RecipeId == recipeId)
+            .Select(s => (int?)s.StepNumber)
+            .MaxAsync();
+
+        var requestedStep = req.StepNumber.HasValue && req.StepNumber.Value > 0
+            ? req.StepNumber.Value
+            : (int?)null;
+
+        var nextStepNumber = requestedStep ?? ((maxStep ?? 0) + 1);
+
+        // Optional: if inserting in the middle, shift others down
+        if (requestedStep.HasValue)
+        {
+            var toShift = await _db.RecipeSteps
+                .Where(s => s.RecipeId == recipeId && s.StepNumber >= nextStepNumber)
+                .ToListAsync();
+
+            foreach (var s in toShift)
+            {
+                s.StepNumber += 1;
+                s.UpdatedUtc = DateTime.UtcNow;
+            }
+        }
+
+        var step = new RecipeStep
+        {
+            RecipeId = recipeId,
+            StepNumber = nextStepNumber,
+            Text = req.Text.Trim(),
+            CreatedUtc = DateTime.UtcNow,
+            UpdatedUtc = DateTime.UtcNow
+        };
+
+        _db.RecipeSteps.Add(step);
+        recipe.UpdatedUtc = DateTime.UtcNow;
+
+        await _db.SaveChangesAsync();
+        return step.Id;
+    }
+
+    public async Task UpdateStepAsync(ClaimsPrincipal user, Guid recipeId, Guid stepId, UpdateRecipeStepRequest req)
+    {
+        var userId = UserIdOrThrow(user);
+
+        if (string.IsNullOrWhiteSpace(req.Text))
+            throw new ArgumentException("Text is required.");
+
+        if (req.StepNumber.HasValue && req.StepNumber.Value <= 0)
+            throw new ArgumentException("StepNumber must be > 0.");
+
+        var step = await _db.RecipeSteps
+            .Include(s => s.Recipe)
+            .SingleOrDefaultAsync(s =>
+                s.Id == stepId &&
+                s.RecipeId == recipeId &&
+                s.Recipe.UserId == userId)
+            ?? throw new KeyNotFoundException();
+
+        step.Text = req.Text.Trim();
+
+        if (req.StepNumber.HasValue)
+            step.StepNumber = req.StepNumber.Value;
+
+        step.UpdatedUtc = DateTime.UtcNow;
+        step.Recipe.UpdatedUtc = DateTime.UtcNow;
+
+        await _db.SaveChangesAsync();
+    }
+
+    public async Task RemoveStepAsync(ClaimsPrincipal user, Guid recipeId, Guid stepId)
+    {
+        var userId = UserIdOrThrow(user);
+
+        var step = await _db.RecipeSteps
+            .Include(s => s.Recipe)
+            .SingleOrDefaultAsync(s =>
+                s.Id == stepId &&
+                s.RecipeId == recipeId &&
+                s.Recipe.UserId == userId)
+            ?? throw new KeyNotFoundException();
+
+        _db.RecipeSteps.Remove(step);
+        step.Recipe.UpdatedUtc = DateTime.UtcNow;
+
+        await _db.SaveChangesAsync();
+    }
+
+    public async Task ReorderStepsAsync(ClaimsPrincipal user, Guid recipeId, ReorderRecipeStepsRequest req)
+    {
+        var userId = UserIdOrThrow(user);
+
+        if (req.OrderedIds == null || req.OrderedIds.Count == 0)
+            throw new ArgumentException("OrderedIds is required.");
+
+        var recipe = await _db.Recipes.SingleOrDefaultAsync(r => r.Id == recipeId && r.UserId == userId);
+        if (recipe is null) throw new KeyNotFoundException("Recipe not found.");
+
+        var items = await _db.RecipeSteps
+            .Where(s => s.RecipeId == recipeId)
+            .ToListAsync();
+
+        var currentIds = items.Select(x => x.Id).ToHashSet();
+        var requestedIds = req.OrderedIds.ToHashSet();
+
+        if (!currentIds.SetEquals(requestedIds))
+            throw new InvalidOperationException("OrderedIds must match the recipe's step IDs exactly.");
+
+        for (int i = 0; i < req.OrderedIds.Count; i++)
+        {
+            var id = req.OrderedIds[i];
+            var step = items.Single(x => x.Id == id);
+            step.StepNumber = i + 1; // 1-based
+            step.UpdatedUtc = DateTime.UtcNow;
+        }
+
+        recipe.UpdatedUtc = DateTime.UtcNow;
+        await _db.SaveChangesAsync();
+    }
 }

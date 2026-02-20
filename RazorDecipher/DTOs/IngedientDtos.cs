@@ -32,6 +32,7 @@
         decimal? DensityMassValue,
         string? DensityMassUnit,
         decimal? DensityVolumeValue,
-        string? DensityVolumeUnit
+        string? DensityVolumeUnit,
+        int RecipesCount
     );
 }

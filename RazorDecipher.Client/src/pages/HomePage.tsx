@@ -1,13 +1,12 @@
 import { useEffect, useState } from "react";
 import { getMe, type MeResponse } from "../api/me";
+import { NavLink } from "react-router-dom";
 
 type State =
   | { status: "loading" }
   | { status: "unauthenticated" }
   | { status: "authenticated"; me: MeResponse }
   | { status: "error"; message: string };
-
-const BACKEND_BASE = "https://localhost:7287"; // dev only
 
 export default function HomePage() {
   const [state, setState] = useState<State>({ status: "loading" });
@@ -57,12 +56,12 @@ export default function HomePage() {
             </div>
 
             <div className="flex gap-2">
-              <a
+              <NavLink
                 className="inline-flex items-center justify-center rounded-lg bg-slate-900 px-4 py-2 text-sm font-medium text-white transition hover:bg-slate-800 focus:outline-none focus:ring-2 focus:ring-slate-400"
-                href={`${BACKEND_BASE}/Identity/Account/Login?returnUrl=/`}
+                to='/login'
               >
                 Log in
-              </a>
+              </NavLink>
               <button
                 className="inline-flex items-center justify-center rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-900 transition hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-slate-400"
                 onClick={loadSession}
@@ -116,13 +115,6 @@ export default function HomePage() {
             <h3 className="text-lg font-semibold">Session</h3>
             <p className="text-sm text-slate-600">Current user context (dev view).</p>
           </div>
-
-          <button
-            className="inline-flex items-center justify-center rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-900 transition hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-slate-400"
-            onClick={loadSession}
-          >
-            Refresh
-          </button>
         </div>
 
         <pre className="overflow-auto rounded-xl bg-slate-50 p-4 text-xs text-slate-800">
@@ -130,19 +122,13 @@ export default function HomePage() {
         </pre>
 
         <div className="mt-4 flex flex-col gap-2 sm:flex-row sm:items-center">
-          <a
+          <NavLink
             className="inline-flex items-center justify-center rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-900 transition hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-slate-400"
-            href={`${BACKEND_BASE}/Identity/Account/Manage`}
+            to='/account'
           >
             Account settings
-          </a>
+          </NavLink>
 
-          <a
-            className="inline-flex items-center justify-center rounded-lg bg-slate-900 px-4 py-2 text-sm font-medium text-white transition hover:bg-slate-800 focus:outline-none focus:ring-2 focus:ring-slate-400"
-            href={`${BACKEND_BASE}/Identity/Account/Logout?returnUrl=/`}
-          >
-            Log out
-          </a>
         </div>
       </section>
     </div>

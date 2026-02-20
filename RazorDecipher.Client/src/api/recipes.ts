@@ -93,3 +93,50 @@ export function deleteRecipeIngredient(recipeId: string, recipeIngredientId: str
 export function reorderRecipeIngredients(recipeId: string, req: ReorderRecipeIngredientsRequest) {
   return apiPut(`/api/recipes/${recipeId}/ingredients/reorder`, req);
 }
+
+// =========================
+// Recipe Steps (NEW)
+// =========================
+
+export type RecipeStepListItem = {
+  id: string;
+  stepNumber: number;
+  text: string;
+  updatedUtc: string;
+};
+
+export type AddRecipeStepRequest = {
+  text: string;  
+};
+
+export type UpdateRecipeStepRequest = {
+  text: string;
+};
+
+export type ReorderRecipeStepsRequest = {
+  orderedIds: string[]; // in the desired order (1..n implied)
+};
+
+export function getRecipeSteps(recipeId: string) {
+  return apiGet<RecipeStepListItem[]>(`/api/recipes/${recipeId}/steps`);
+}
+
+export function addRecipeStep(recipeId: string, req: AddRecipeStepRequest) {
+  return apiPost(`/api/recipes/${recipeId}/steps`, req);
+}
+
+export function updateRecipeStep(
+  recipeId: string,
+  stepId: string,
+  req: UpdateRecipeStepRequest
+) {
+  return apiPut(`/api/recipes/${recipeId}/steps/${stepId}`, req);
+}
+
+export function deleteRecipeStep(recipeId: string, stepId: string) {
+  return apiDelete(`/api/recipes/${recipeId}/steps/${stepId}`);
+}
+
+export function reorderRecipeSteps(recipeId: string, req: ReorderRecipeStepsRequest) {
+  return apiPut(`/api/recipes/${recipeId}/steps/reorder`, req);
+}

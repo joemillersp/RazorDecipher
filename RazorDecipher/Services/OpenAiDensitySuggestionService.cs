@@ -53,6 +53,10 @@ public sealed class OpenAiDensitySuggestionService : IDensitySuggestionService
 
             if (vu is null || vu.Kind != UnitKind.Volume)
                 throw new InvalidOperationException($"Invalid volume unit returned: '{s.VolumeUnit}'");
+
+            if (s.VolumeValue != 1)
+                throw new InvalidOperationException($"Invalid volumeValue returned: '{s.VolumeValue}' (must be 1).");
+
         }
         return res;
     }

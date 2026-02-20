@@ -75,4 +75,38 @@ public class RecipesController : ControllerBase
         await _recipeStore.ReorderIngredientsAsync(User, id, req);
         return NoContent();
     }
+
+
+    [HttpGet("{id:guid}/steps")]
+    public async Task<IActionResult> GetSteps(Guid id)
+    => Ok(await _recipeStore.GetStepsAsync(User, id));
+
+    [HttpPost("{id:guid}/steps")]
+    public async Task<IActionResult> AddStep(Guid id, AddRecipeStepRequest req)
+    {
+        var stepId = await _recipeStore.AddStepAsync(User, id, req);
+        return Ok(new { Id = stepId });
+    }
+
+    [HttpPut("{id:guid}/steps/{stepId:guid}")]
+    public async Task<IActionResult> UpdateStep(Guid id, Guid stepId, UpdateRecipeStepRequest req)
+    {
+        await _recipeStore.UpdateStepAsync(User, id, stepId, req);
+        return NoContent();
+    }
+
+    [HttpDelete("{id:guid}/steps/{stepId:guid}")]
+    public async Task<IActionResult> RemoveStep(Guid id, Guid stepId)
+    {
+        await _recipeStore.RemoveStepAsync(User, id, stepId);
+        return NoContent();
+    }
+
+    [HttpPut("{id:guid}/steps/reorder")]
+    public async Task<IActionResult> ReorderSteps(Guid id, [FromBody] ReorderRecipeStepsRequest req)
+    {
+        await _recipeStore.ReorderStepsAsync(User, id, req);
+        return NoContent();
+    }
+
 }

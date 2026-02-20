@@ -36,7 +36,7 @@ public static class Units
     // =========================
     // Colloquial / Non-Exact
     // =========================
-    public static readonly Unit Qty = new("Qty", "Quanitity", UnitKind.Colloquial);
+    public static readonly Unit Qty = new("qty", "Quantity", UnitKind.Colloquial);
     public static readonly Unit Pinch = new("pinch", "Pinch", UnitKind.Colloquial);
     public static readonly Unit Dash = new("dash", "Dash", UnitKind.Colloquial);
     public static readonly Unit Drop = new("drop", "Drop", UnitKind.Colloquial);
@@ -56,7 +56,7 @@ public static class Units
         Cup, Pint, Quart, Gallon,
 
         // Colloquial
-        Pinch, Dash, Drop
+        Qty, Pinch, Dash, Drop, Clove
     };
 
     public static readonly IReadOnlyList<Unit> MassUnits =
