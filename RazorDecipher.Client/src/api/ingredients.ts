@@ -76,3 +76,24 @@ export function suggestDensity(req: DensitySuggestRequest) {
     defaultUnitAbbreviation: req.defaultUnitAbbreviation ?? null,
   });
 }
+
+// ---- Quick Create (placeholder; endpoint not wired yet) ----
+export type QuickCreateIngredientRequest = {
+  name: string;
+  defaultUnit: string;
+  isGeneral: boolean;
+  brand: string | null;
+};
+
+export type QuickCreateIngredientResponse = {
+  id: string;
+  name: string;
+  defaultUnit: string;
+  isGeneral: boolean;
+  brand: string | null;
+};
+
+export function quickCreateIngredient(req: QuickCreateIngredientRequest) {
+  // Intentionally calling an endpoint that doesn't exist yet (UI-first).
+  return apiPost<QuickCreateIngredientResponse>("/api/ingredients/quick", req);
+}

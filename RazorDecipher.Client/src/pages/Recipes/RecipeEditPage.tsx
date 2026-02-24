@@ -6,7 +6,11 @@ import Button from "../../components/Button";
 import Field from "../../components/Field";
 import Input from "../../components/Input";
 
-import { getIngredients, type IngredientListItem } from "../../api/ingredients";
+import {
+  getIngredients,
+  quickCreateIngredient,
+  type IngredientListItem,
+} from "../../api/ingredients";
 import { getUnits, type UnitDto } from "../../api/units";
 
 import {
@@ -43,6 +47,10 @@ function moveItem<T>(arr: T[], from: number, to: number) {
 }
 
 type DropIndicator = null | { overId: string; position: "before" | "after" };
+
+function normalize(s: string) {
+  return s.trim().toLowerCase();
+}
 
 export default function RecipeEditPage() {
   const nav = useNavigate();
@@ -93,6 +101,21 @@ export default function RecipeEditPage() {
   // collapsible add ingredient
   const [showAddIngredient, setShowAddIngredient] = useState(false);
 
+  // ===== Add ingredient: search + quick create =====
+  const [ingredientQuery, setIngredientQuery] = useState("");
+  const [ingredientMenuOpen, setIngredientMenuOpen] = useState(false);
+
+  const [showQuickCreate, setShowQuickCreate] = useState(false);
+  const [qcBusy, setQcBusy] = useState(false);
+  const [qcError, setQcError] = useState("");
+
+  const [qcForm, setQcForm] = useState({
+    name: "",
+    defaultUnit: "g",
+    isGeneral: true,
+    brand: null as string | null,
+  });
+
   // ===== Steps =====
   const [steps, setSteps] = useState<RecipeStepListItem[]>([]);
   const [stepsError, setStepsError] = useState("");
@@ -121,6 +144,7 @@ export default function RecipeEditPage() {
       setUnits(u);
       setForm((prev) => ({ ...prev, yieldUnit: prev.yieldUnit || "portion" }));
       setAddRiForm((prev) => ({ ...prev, unit: prev.unit || "g" }));
+      setQcForm((prev) => ({ ...prev, defaultUnit: prev.defaultUnit || "g" }));
     } catch (e: any) {
       setUnitsError(String(e?.message ?? e));
     }
@@ -145,10 +169,6 @@ export default function RecipeEditPage() {
     try {
       const ing = await getIngredients();
       setAllIngredients(ing);
-      setAddRiForm((prev) => ({
-        ...prev,
-        ingredientId: prev.ingredientId || (ing[0]?.id ?? ""),
-      }));
     } catch {
       // ignore
     }
@@ -197,7 +217,9 @@ export default function RecipeEditPage() {
     setRiError("");
     setRiBusy(true);
     try {
-      await reorderRecipeIngredients(recipeId, { orderedIds: next.map((x) => x.id) });
+      await reorderRecipeIngredients(recipeId, {
+        orderedIds: next.map((x) => x.id),
+      });
       await loadRecipeIngredients();
     } catch (e: any) {
       setRiError(String(e?.message ?? e));
@@ -220,7 +242,10 @@ export default function RecipeEditPage() {
     let to = targetIndex + (position === "after" ? 1 : 0);
     if (from < to) to -= 1;
 
-    const next = moveItem(ri, from, to).map((x, i) => ({ ...x, sortOrder: i + 1 }));
+    const next = moveItem(ri, from, to).map((x, i) => ({
+      ...x,
+      sortOrder: i + 1,
+    }));
     setRi(next);
     await commitRiReorder(next);
   }
@@ -263,12 +288,56 @@ export default function RecipeEditPage() {
     await commitStepReorder(next);
   }
 
+  // ===== Add ingredient search helpers =====
+  const filteredIngredients = useMemo(() => {
+    const q = normalize(ingredientQuery);
+    const base = allIngredients;
+
+    if (!q) return base.slice(0, 8);
+
+    return base.filter((x) => normalize(x.name).includes(q)).slice(0, 8);
+  }, [allIngredients, ingredientQuery]);
+
+  const hasExactMatch = useMemo(() => {
+    const q = normalize(ingredientQuery);
+    if (!q) return false;
+    return allIngredients.some((x) => normalize(x.name) === q);
+  }, [allIngredients, ingredientQuery]);
+
+  const selectedIngredient = useMemo(() => {
+    if (!addRiForm.ingredientId) return null;
+    return allIngredients.find((x) => x.id === addRiForm.ingredientId) ?? null;
+  }, [addRiForm.ingredientId, allIngredients]);
+
+  function selectIngredient(ing: IngredientListItem) {
+    setAddRiForm((prev) => ({ ...prev, ingredientId: ing.id }));
+    setIngredientQuery(ing.name);
+    setIngredientMenuOpen(false);
+  }
+
+  function resetAddIngredientUI() {
+    setIngredientQuery("");
+    setIngredientMenuOpen(false);
+    setAddRiForm((prev) => ({ ...prev, ingredientId: "", qty: 1 }));
+    setShowQuickCreate(false);
+    setQcError("");
+    setQcBusy(false);
+    setQcForm((prev) => ({
+      ...prev,
+      name: "",
+      isGeneral: true,
+      brand: null,
+    }));
+  }
+
   return (
     <div className="space-y-6">
       <div className="flex items-end justify-between gap-4">
         <div>
           <h2 className="text-2xl font-semibold tracking-tight">Edit recipe</h2>
-          <p className="text-sm text-slate-600">Ingredients + steps. Drag to reorder.</p>
+          <p className="text-sm text-slate-600">
+            Ingredients + steps. Drag to reorder.
+          </p>
         </div>
         <div className="flex gap-2">
           <Button variant="secondary" onClick={() => nav("/recipes")}>
@@ -292,7 +361,10 @@ export default function RecipeEditPage() {
         title={recipe ? recipe.name : "Loading..."}
         right={
           recipe && !isEditingHeader ? (
-            <Button variant="secondary" onClick={() => setIsEditingHeader(true)}>
+            <Button
+              variant="secondary"
+              onClick={() => setIsEditingHeader(true)}
+            >
               Edit
             </Button>
           ) : null
@@ -300,12 +372,10 @@ export default function RecipeEditPage() {
         tightHeader
       >
         {!recipe ? null : !isEditingHeader ? (
-          /* ===== DISPLAY MODE ===== */
           <div className="text-sm text-slate-600">
             Yield: {recipe.yieldQty} {recipe.yieldUnit}
           </div>
         ) : (
-          /* ===== EDIT MODE ===== */
           <form
             className="space-y-4"
             onSubmit={async (e) => {
@@ -346,24 +416,15 @@ export default function RecipeEditPage() {
                 <select
                   className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm"
                   value={form.yieldUnit}
-                  onChange={(e) =>
-                    setForm({ ...form, yieldUnit: e.target.value })
-                  }
+                  onChange={(e) => setForm({ ...form, yieldUnit: e.target.value })}
                   disabled={!unitsLoaded}
                   required
                 >
-                  {!unitOptions.some(
-                    (u) => u.abbreviation === form.yieldUnit
-                  ) && (
-                      <option value={form.yieldUnit}>
-                        {form.yieldUnit}
-                      </option>
-                    )}
+                  {!unitOptions.some((u) => u.abbreviation === form.yieldUnit) && (
+                    <option value={form.yieldUnit}>{form.yieldUnit}</option>
+                  )}
                   {unitOptions.map((u) => (
-                    <option
-                      key={u.abbreviation}
-                      value={u.abbreviation}
-                    >
+                    <option key={u.abbreviation} value={u.abbreviation}>
                       {labelUnit(u)}
                     </option>
                   ))}
@@ -393,6 +454,7 @@ export default function RecipeEditPage() {
           </form>
         )}
       </Card>
+
       {/* =========================
           INGREDIENTS
          ========================= */}
@@ -403,7 +465,6 @@ export default function RecipeEditPage() {
           </div>
         )}
 
-        {/* List first */}
         {ri.length === 0 ? (
           <p className="text-sm text-slate-600">No ingredients attached yet.</p>
         ) : (
@@ -414,11 +475,12 @@ export default function RecipeEditPage() {
               </div>
             )}
 
-
             <div className="space-y-2">
               {ri.map((row) => {
-                const showBefore = riDrop?.overId === row.id && riDrop.position === "before";
-                const showAfter = riDrop?.overId === row.id && riDrop.position === "after";
+                const showBefore =
+                  riDrop?.overId === row.id && riDrop.position === "before";
+                const showAfter =
+                  riDrop?.overId === row.id && riDrop.position === "after";
 
                 return (
                   <div key={row.id} className="relative">
@@ -444,7 +506,10 @@ export default function RecipeEditPage() {
                         e.preventDefault();
                         if (!draggingRiId || riBusy) return;
 
-                        const pos = computeDropPosition(e, e.currentTarget as HTMLDivElement);
+                        const pos = computeDropPosition(
+                          e,
+                          e.currentTarget as HTMLDivElement
+                        );
                         if (draggingRiId === row.id) {
                           setRiDrop(null);
                           return;
@@ -455,28 +520,30 @@ export default function RecipeEditPage() {
                         e.preventDefault();
                         if (!draggingRiId || riBusy) return;
 
-                        const pos = riDrop?.overId === row.id ? riDrop.position : "before";
+                        const pos =
+                          riDrop?.overId === row.id ? riDrop.position : "before";
                         await handleRiDrop(row.id, pos);
                       }}
                       className={[
-                        // tighter + narrower on desktop: use grid columns there
                         "rounded-xl border border-slate-200 p-px",
                         "grid grid-cols-1 gap-2 md:grid-cols-[1fr_96px_140px_auto] md:items-center",
                         riBusy ? "pointer-events-none" : "",
-                        draggingRiId === row.id ? "opacity-70 shadow-md" : "hover:border-slate-300",
+                        draggingRiId === row.id
+                          ? "opacity-70 shadow-md"
+                          : "hover:border-slate-300",
                       ].join(" ")}
                     >
-                      {/* Ingredient */}
                       <div className="min-w-0 flex items-center gap-3">
-                        <div className="select-none text-slate-400 cursor-grab active:cursor-grabbing leading-none pl-2" >
+                        <div className="select-none text-slate-400 cursor-grab active:cursor-grabbing leading-none pl-2">
                           ⋮⋮
                         </div>
                         <div className="min-w-0">
-                          <div className="font-medium leading-tight truncate">{row.ingredientName}</div>
+                          <div className="font-medium leading-tight truncate">
+                            {row.ingredientName}
+                          </div>
                         </div>
                       </div>
 
-                      {/* Qty (no per-row label) */}
                       <input
                         type="number"
                         step="1"
@@ -484,19 +551,22 @@ export default function RecipeEditPage() {
                         disabled={riBusy || !unitsLoaded}
                         onChange={(e) => {
                           const v = Number(e.target.value);
-                          setRi((prev) => prev.map((x) => (x.id === row.id ? { ...x, qty: v } : x)));
+                          setRi((prev) =>
+                            prev.map((x) => (x.id === row.id ? { ...x, qty: v } : x))
+                          );
                         }}
                         className="h-8 w-full rounded-xl border border-slate-200 bg-white px-2 text-sm"
                       />
 
-                      {/* Unit (no per-row label) */}
                       <select
                         className="h-8 w-full rounded-xl border border-slate-200 bg-white px-2 text-sm"
                         value={row.unit}
                         disabled={riBusy || !unitsLoaded}
                         onChange={(e) => {
                           const v = e.target.value;
-                          setRi((prev) => prev.map((x) => (x.id === row.id ? { ...x, unit: v } : x)));
+                          setRi((prev) =>
+                            prev.map((x) => (x.id === row.id ? { ...x, unit: v } : x))
+                          );
                         }}
                         required
                       >
@@ -510,7 +580,6 @@ export default function RecipeEditPage() {
                         ))}
                       </select>
 
-                      {/* Actions */}
                       <div className="flex gap-2 md:justify-end">
                         <Button
                           variant="secondary"
@@ -569,21 +638,48 @@ export default function RecipeEditPage() {
             <button
               type="button"
               className="w-full rounded-xl border border-dashed border-slate-300 px-3 py-2 text-left text-sm text-slate-700 hover:bg-slate-50"
-              onClick={() => setShowAddIngredient(true)}
+              onClick={() => {
+                setShowAddIngredient(true);
+                setQcError("");
+              }}
               disabled={riBusy || !unitsLoaded}
             >
               <span className="font-medium">+ Add ingredient</span>
-              <span className="ml-2 text-xs text-slate-500">Attach an ingredient to this recipe</span>
+              <span className="ml-2 text-xs text-slate-500">
+                Search or create, then attach to recipe
+              </span>
             </button>
           ) : (
             <div className="rounded-xl border border-slate-200 p-3">
               <div className="mb-3 flex items-center justify-between">
-                <div className="text-sm font-medium text-slate-900">Add ingredient</div>
-                <Button variant="ghost" onClick={() => setShowAddIngredient(false)} disabled={riBusy}>
+                <div className="text-sm font-medium text-slate-900">
+                  Add ingredient
+                </div>
+                <Button
+                  variant="ghost"
+                  onClick={() => {
+                    setShowAddIngredient(false);
+                    resetAddIngredientUI();
+                  }}
+                  disabled={riBusy}
+                >
                   Close
                 </Button>
               </div>
 
+              {/* errors for quick create */}
+              {qcError && (
+                <div className="mb-3 rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700">
+                  {qcError}
+                </div>
+              )}
+
+              {/* IMPORTANT:
+                  - This form is a 4-col grid on desktop.
+                  - The ingredient search takes 2 cols so we have room to show a small "selected" pill
+                    WITHOUT changing row height (so buttons don't jump).
+                  - The quick-create panel is OUTSIDE the Ingredient field and spans md:col-span-4 (full width).
+              */}
               <form
                 className="grid grid-cols-1 gap-3 md:grid-cols-4"
                 onSubmit={async (e) => {
@@ -592,47 +688,285 @@ export default function RecipeEditPage() {
                   try {
                     await addRecipeIngredient(recipeId, addRiForm);
                     await loadRecipeIngredients();
-                    setAddRiForm((prev) => ({ ...prev, qty: 1 }));
+
+                    setAddRiForm((prev) => ({ ...prev, qty: 1, ingredientId: "" }));
                     setShowAddIngredient(false);
+                    resetAddIngredientUI();
                   } catch (e: any) {
                     setRiError(String(e?.message ?? e));
                   }
                 }}
               >
-                <Field label="Ingredient">
-                  <select
-                    className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm"
-                    value={addRiForm.ingredientId}
-                    onChange={(e) => setAddRiForm({ ...addRiForm, ingredientId: e.target.value })}
-                    required
-                    disabled={riBusy || !unitsLoaded}
-                  >
-                    <option value="" disabled>
-                      Select…
-                    </option>
-                    {allIngredients.map((ing) => (
-                      <option key={ing.id} value={ing.id}>
-                        {ing.name} ({ing.defaultUnit})
-                      </option>
-                    ))}
-                  </select>
-                </Field>
+                {/* Ingredient search (wider) */}
+                <div className="md:col-span-2">
+                  <Field label="Ingredient">
+                    <div className="relative">
+                      <Input
+                        value={ingredientQuery}
+                        placeholder='Type to search… (e.g., "Tom")'
+                        disabled={riBusy || !unitsLoaded}
+                        onChange={(e) => {
+                          const v = e.target.value;
+                          setIngredientQuery(v);
+                          setIngredientMenuOpen(true);
 
+                          // user is typing => treat as not selected yet
+                          setAddRiForm((prev) => ({ ...prev, ingredientId: "" }));
+
+                          // prep quick-create
+                          setQcError("");
+                          setQcForm((p) => ({ ...p, name: v }));
+                        }}
+                        onFocus={() => setIngredientMenuOpen(true)}
+                        onBlur={() => {
+                          window.setTimeout(() => setIngredientMenuOpen(false), 120);
+                        }}
+                      />
+
+                      {ingredientMenuOpen && unitsLoaded && (
+                        <div className="absolute z-30 mt-2 w-full overflow-hidden rounded-xl border border-slate-200 bg-white shadow-lg">
+                          {filteredIngredients.length === 0 ? (
+                            <div className="px-3 py-2 text-sm text-slate-600">
+                              No matches.
+                            </div>
+                          ) : (
+                            <div className="max-h-64 overflow-auto">
+                              {filteredIngredients.map((ing) => (
+                                <button
+                                  key={ing.id}
+                                  type="button"
+                                  className="w-full px-3 py-2 text-left text-sm hover:bg-slate-50"
+                                  onMouseDown={(e) => e.preventDefault()}
+                                  onClick={() => selectIngredient(ing)}
+                                >
+                                  <div className="flex items-center justify-between gap-3">
+                                    <span className="font-medium text-slate-900">
+                                      {ing.name}
+                                    </span>
+                                    <span className="text-xs text-slate-500">
+                                      {ing.defaultUnit}
+                                    </span>
+                                  </div>
+                                </button>
+                              ))}
+                            </div>
+                          )}
+
+                          {ingredientQuery.trim() && !hasExactMatch && (
+                            <div className="border-t border-slate-200">
+                              <button
+                                type="button"
+                                className="w-full px-3 py-2 text-left text-sm hover:bg-slate-50"
+                                onMouseDown={(e) => e.preventDefault()}
+                                onClick={() => {
+                                  setShowQuickCreate(true);
+                                  setQcError("");
+                                  setQcForm((p) => ({
+                                    ...p,
+                                    name: ingredientQuery.trim(),
+                                    defaultUnit: p.defaultUnit || "g",
+                                  }));
+                                  setIngredientMenuOpen(false);
+                                }}
+                              >
+                                <span className="font-medium">+ Create</span>{" "}
+                                <span className="text-slate-700">
+                                  “{ingredientQuery.trim()}”
+                                </span>
+                              </button>
+                            </div>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  </Field>
+                </div>
+
+                {/* Selected pill (no layout shift) */}
+                <div className="md:col-span-2">
+                  <Field label=" ">
+                    <div className="h-10 flex items-center">
+                      <div
+                        className={[
+                          "inline-flex items-center gap-2 rounded-full border px-2.5 py-1 text-xs",
+                          addRiForm.ingredientId
+                            ? "border-emerald-200 bg-emerald-50 text-emerald-800"
+                            : "border-slate-200 bg-slate-50 text-slate-500",
+                        ].join(" ")}
+                        aria-live="polite"
+                      >
+                        <span className="select-none">
+                          {addRiForm.ingredientId ? "✓" : "·"}
+                        </span>
+                        <span className="truncate">
+                          {addRiForm.ingredientId
+                            ? `Selected: ${selectedIngredient?.name ?? "ingredient"}`
+                            : ""}
+                        </span>
+                      </div>
+                    </div>
+                  </Field>
+                </div>
+
+                {/* Quick create panel (FULL WIDTH) */}
+                {showQuickCreate && (
+                  <div className="md:col-span-4">
+                    <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
+                      <div className="mb-3 flex items-center justify-between">
+                        <div className="text-sm font-medium text-slate-900">
+                          Create ingredient
+                        </div>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          disabled={qcBusy}
+                          onClick={() => {
+                            setShowQuickCreate(false);
+                            setQcError("");
+                          }}
+                        >
+                          Close
+                        </Button>
+                      </div>
+
+                      <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
+                        <Field label="Name">
+                          <Input
+                            value={qcForm.name}
+                            disabled={qcBusy || !unitsLoaded}
+                            onChange={(e) =>
+                              setQcForm((p) => ({ ...p, name: e.target.value }))
+                            }
+                          />
+                        </Field>
+
+                        <Field label="Default unit">
+                          <select
+                            className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm"
+                            value={qcForm.defaultUnit}
+                            disabled={qcBusy || !unitsLoaded}
+                            onChange={(e) =>
+                              setQcForm((p) => ({
+                                ...p,
+                                defaultUnit: e.target.value,
+                              }))
+                            }
+                          >
+                            {unitOptions.map((u) => (
+                              <option key={u.abbreviation} value={u.abbreviation}>
+                                {labelUnit(u)}
+                              </option>
+                            ))}
+                          </select>
+                        </Field>
+
+                        <Field label="General?">
+                          <label className="flex items-center gap-2 text-sm text-slate-700">
+                            <input
+                              type="checkbox"
+                              checked={qcForm.isGeneral}
+                              disabled={qcBusy || !unitsLoaded}
+                              onChange={(e) =>
+                                setQcForm((p) => ({
+                                  ...p,
+                                  isGeneral: e.target.checked,
+                                  brand: e.target.checked ? null : p.brand,
+                                }))
+                              }
+                            />
+                            General (no brand)
+                          </label>
+                        </Field>
+                      </div>
+
+                      {!qcForm.isGeneral && (
+                        <div className="mt-3">
+                          <Field label="Brand (optional)">
+                            <Input
+                              value={qcForm.brand ?? ""}
+                              disabled={qcBusy || !unitsLoaded}
+                              onChange={(e) =>
+                                setQcForm((p) => ({ ...p, brand: e.target.value }))
+                              }
+                            />
+                          </Field>
+                        </div>
+                      )}
+
+                      <div className="mt-4 flex gap-2">
+                        <Button
+                          type="button"
+                          disabled={qcBusy || !unitsLoaded || !qcForm.name.trim()}
+                          onClick={async () => {
+                            setQcError("");
+                            setQcBusy(true);
+                            try {
+                              const created = await quickCreateIngredient({
+                                name: qcForm.name.trim(),
+                                defaultUnit: qcForm.defaultUnit,
+                                isGeneral: qcForm.isGeneral,
+                                brand: qcForm.isGeneral
+                                  ? null
+                                  : (qcForm.brand?.trim() || null),
+                              });
+
+                              await loadAllIngredients();
+
+                              setAddRiForm((prev) => ({
+                                ...prev,
+                                ingredientId: created.id,
+                              }));
+                              setIngredientQuery(created.name);
+                              setShowQuickCreate(false);
+                            } catch {
+                              setQcError(
+                                "Quick-create endpoint not wired yet (expected). UI flow is correct; backend comes next."
+                              );
+                            } finally {
+                              setQcBusy(false);
+                            }
+                          }}
+                        >
+                          {qcBusy ? "Creating…" : "Create"}
+                        </Button>
+
+                        <Button
+                          type="button"
+                          variant="secondary"
+                          disabled={qcBusy}
+                          onClick={() => {
+                            setShowQuickCreate(false);
+                            setQcError("");
+                          }}
+                        >
+                          Cancel
+                        </Button>
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                {/* Qty */}
                 <Field label="Qty">
                   <Input
                     type="number"
                     step="1"
                     value={addRiForm.qty}
-                    onChange={(e) => setAddRiForm({ ...addRiForm, qty: Number(e.target.value) })}
+                    onChange={(e) =>
+                      setAddRiForm({ ...addRiForm, qty: Number(e.target.value) })
+                    }
                     disabled={riBusy || !unitsLoaded}
                   />
                 </Field>
 
+                {/* Unit */}
                 <Field label="Unit">
                   <select
                     className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm"
                     value={addRiForm.unit}
-                    onChange={(e) => setAddRiForm({ ...addRiForm, unit: e.target.value })}
+                    onChange={(e) =>
+                      setAddRiForm({ ...addRiForm, unit: e.target.value })
+                    }
                     disabled={riBusy || !unitsLoaded}
                     required
                   >
@@ -647,14 +981,21 @@ export default function RecipeEditPage() {
                   </select>
                 </Field>
 
+                {/* Actions */}
                 <div className="flex items-end gap-2">
-                  <Button type="submit" disabled={!addRiForm.ingredientId || riBusy || !unitsLoaded}>
+                  <Button
+                    type="submit"
+                    disabled={!addRiForm.ingredientId || riBusy || !unitsLoaded}
+                  >
                     Add
                   </Button>
                   <Button
                     type="button"
                     variant="secondary"
-                    onClick={() => setShowAddIngredient(false)}
+                    onClick={() => {
+                      setShowAddIngredient(false);
+                      resetAddIngredientUI();
+                    }}
                     disabled={riBusy}
                   >
                     Cancel
@@ -676,7 +1017,6 @@ export default function RecipeEditPage() {
           </div>
         )}
 
-        {/* List first */}
         {steps.length === 0 ? (
           <p className="text-sm text-slate-600">No steps yet.</p>
         ) : (
@@ -688,8 +1028,10 @@ export default function RecipeEditPage() {
             )}
 
             {steps.map((s) => {
-              const showBefore = stepDrop?.overId === s.id && stepDrop.position === "before";
-              const showAfter = stepDrop?.overId === s.id && stepDrop.position === "after";
+              const showBefore =
+                stepDrop?.overId === s.id && stepDrop.position === "before";
+              const showAfter =
+                stepDrop?.overId === s.id && stepDrop.position === "after";
               const isEditing = editingStepId === s.id;
 
               return (
@@ -715,7 +1057,10 @@ export default function RecipeEditPage() {
                     onDragOver={(e) => {
                       e.preventDefault();
                       if (!draggingStepId || stepReordering) return;
-                      const pos = computeDropPosition(e, e.currentTarget as HTMLDivElement);
+                      const pos = computeDropPosition(
+                        e,
+                        e.currentTarget as HTMLDivElement
+                      );
                       if (draggingStepId === s.id) {
                         setStepDrop(null);
                         return;
@@ -725,7 +1070,8 @@ export default function RecipeEditPage() {
                     onDrop={async (e) => {
                       e.preventDefault();
                       if (!draggingStepId || stepReordering) return;
-                      const pos = stepDrop?.overId === s.id ? stepDrop.position : "before";
+                      const pos =
+                        stepDrop?.overId === s.id ? stepDrop.position : "before";
                       await handleStepDrop(s.id, pos);
                     }}
                     className={[
@@ -740,10 +1086,14 @@ export default function RecipeEditPage() {
                           ⋮⋮
                         </div>
                         <div className="min-w-0 flex-1">
-                          <div className="text-xs text-slate-500 mb-1">Step {s.stepNumber}</div>
+                          <div className="text-xs text-slate-500 mb-1">
+                            Step {s.stepNumber}
+                          </div>
 
                           {!isEditing ? (
-                            <div className="whitespace-pre-wrap text-sm text-slate-900">{s.text}</div>
+                            <div className="whitespace-pre-wrap text-sm text-slate-900">
+                              {s.text}
+                            </div>
                           ) : (
                             <textarea
                               className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm"
@@ -775,7 +1125,9 @@ export default function RecipeEditPage() {
                                 setStepsError("");
                                 setStepBusy(true);
                                 try {
-                                  await updateRecipeStep(recipeId, s.id, { text: editStepText.trim() });
+                                  await updateRecipeStep(recipeId, s.id, {
+                                    text: editStepText.trim(),
+                                  });
                                   setEditingStepId(null);
                                   setEditStepText("");
                                   await loadSteps();
@@ -840,7 +1192,6 @@ export default function RecipeEditPage() {
           </div>
         )}
 
-        {/* Collapsible Add Step */}
         <div className="mt-4">
           {!showAddStep ? (
             <button
@@ -850,13 +1201,19 @@ export default function RecipeEditPage() {
               disabled={stepBusy}
             >
               <span className="font-medium">+ Add step</span>
-              <span className="ml-2 text-xs text-slate-500">Append a new step to the end</span>
+              <span className="ml-2 text-xs text-slate-500">
+                Append a new step to the end
+              </span>
             </button>
           ) : (
             <div className="rounded-xl border border-slate-200 p-3">
               <div className="mb-3 flex items-center justify-between">
                 <div className="text-sm font-medium text-slate-900">Add step</div>
-                <Button variant="ghost" onClick={() => setShowAddStep(false)} disabled={stepBusy}>
+                <Button
+                  variant="ghost"
+                  onClick={() => setShowAddStep(false)}
+                  disabled={stepBusy}
+                >
                   Close
                 </Button>
               </div>
@@ -897,7 +1254,12 @@ export default function RecipeEditPage() {
                   <Button type="submit" disabled={stepBusy || !newStepText.trim()}>
                     Add step
                   </Button>
-                  <Button type="button" variant="secondary" onClick={() => setShowAddStep(false)} disabled={stepBusy}>
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    onClick={() => setShowAddStep(false)}
+                    disabled={stepBusy}
+                  >
                     Cancel
                   </Button>
                 </div>

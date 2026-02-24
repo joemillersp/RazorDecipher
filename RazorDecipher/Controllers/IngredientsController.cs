@@ -39,4 +39,15 @@ public class IngredientsController : ControllerBase
         await _ingredientStore.DeleteAsync(User, id);
         return NoContent();
     }
+
+    // POST /api/ingredients/quick
+    // UI-first: used by the "create ingredient on the fly" flow.
+    // Returns the created ingredient so the client can auto-select it.
+    [HttpPost("quick")]
+    public async Task<ActionResult<QuickCreateIngredientResponse>> QuickCreate(
+        QuickCreateIngredientRequest req)
+    {
+        var created = await _ingredientStore.QuickCreateAsync(User, req);
+        return Ok(created);
+    }
 }

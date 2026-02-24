@@ -114,4 +114,71 @@ public class IngredientStore
         _db.Ingredients.Remove(ingredient);
         await _db.SaveChangesAsync();
     }
+
+
+    public async Task<QuickCreateIngredientResponse> QuickCreateAsync(
+    ClaimsPrincipal user,
+    QuickCreateIngredientRequest req)
+    {
+        var userId = await UserIdOrThrow(user);
+
+        var name = (req.Name ?? "").Trim();
+        if (string.IsNullOrWhiteSpace(name))
+            throw new ArgumentException("Name is required.", nameof(req));
+
+        var defaultUnit = string.IsNullOrWhiteSpace(req.DefaultUnit) ? "g" : req.DefaultUnit.Trim();
+
+        var isGeneral = req.IsGeneral;
+        var brand = isGeneral ? null : (string.IsNullOrWhiteSpace(req.Brand) ? null : req.Brand.Trim());
+
+        // Optional: prevent dupes (same user + same name + same brand-ish)
+        // If you DON'T want this behavior, delete this block.
+        var existing = await _db.Ingredients
+            .Where(i => i.UserId == userId)
+            .Where(i => i.Name.ToLower() == name.ToLower())
+            .Where(i => (i.Brand ?? "") == (brand ?? ""))
+            .FirstOrDefaultAsync();
+
+        if (existing != null)
+        {
+            // keep it simple: return the existing one
+            return new QuickCreateIngredientResponse(
+                existing.Id,
+                existing.Name,
+                existing.DefaultUnit,
+                existing.IsGeneral,
+                existing.Brand
+            );
+        }
+
+        var ingredient = new Ingredient
+        {
+            Id = Guid.NewGuid(),
+            UserId = userId,
+
+            Name = name,
+            DefaultUnit = defaultUnit,
+            UpdatedUtc = DateTime.UtcNow,
+
+            IsGeneral = isGeneral,
+            Brand = brand,
+
+            // Quick-create: explicitly no density logic
+            DensityMassValue = null,
+            DensityMassUnit = null,
+            DensityVolumeValue = null,
+            DensityVolumeUnit = null,
+        };
+
+        _db.Ingredients.Add(ingredient);
+        await _db.SaveChangesAsync();
+
+        return new QuickCreateIngredientResponse(
+            ingredient.Id,
+            ingredient.Name,
+            ingredient.DefaultUnit,
+            ingredient.IsGeneral,
+            ingredient.Brand
+        );
+    }
 }

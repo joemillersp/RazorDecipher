@@ -35,4 +35,19 @@
         string? DensityVolumeUnit,
         int RecipesCount
     );
+
+    public record QuickCreateIngredientRequest(
+        string Name,
+        string DefaultUnit,
+        bool IsGeneral,
+        string? Brand
+    );
+
+    public record QuickCreateIngredientResponse(
+        Guid Id,
+        string Name,
+        string DefaultUnit,
+        bool IsGeneral,
+        string? Brand
+    );
 }
