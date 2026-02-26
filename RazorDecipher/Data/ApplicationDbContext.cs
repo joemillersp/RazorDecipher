@@ -18,6 +18,7 @@ namespace RazorDecipher.Data
         public DbSet<Ingredient> Ingredients => Set<Ingredient>();
         public DbSet<RecipeIngredient> RecipeIngredients => Set<RecipeIngredient>();
         public DbSet<RecipeStep> RecipeSteps => Set<RecipeStep>();
+        public DbSet<PurchaseUpload> PurchaseUploads => Set<PurchaseUpload>();
 
         // ----------------------------
         // Purchases domain

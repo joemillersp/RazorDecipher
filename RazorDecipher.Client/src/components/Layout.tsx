@@ -1,10 +1,18 @@
 import { Link, Outlet, useLocation } from "react-router-dom";
 import { useAuth } from "../auth/AuthContext";
-import whiteBirchLogo from "../assets/white-birch-logo.png"; // adjust path if needed
+import whiteBirchLogo from "../assets/white-birch-logo.png";
+
+function isPathActive(pathname: string, to: string) {
+  // exact for home
+  if (to === "/") return pathname === "/";
+
+  // exact match OR sub-routes (e.g. /ingredients/123)
+  return pathname === to || pathname.startsWith(to + "/");
+}
 
 function NavLink({ to, label }: { to: string; label: string }) {
   const { pathname } = useLocation();
-  const active = pathname === to;
+  const active = isPathActive(pathname, to);
 
   return (
     <Link
@@ -27,13 +35,10 @@ export default function Layout() {
 
   return (
     <div className="min-h-screen bg-slate-50 flex flex-col">
-      {/* Top + main content share ONE container to keep width consistent */}
       <div className="w-full flex-1">
         <div className="mx-auto w-full max-w-5xl px-8 py-8">
           <header className="flex items-center justify-between">
-            <h1 className="m-0 text-2xl font-semibold tracking-tight">
-              RazorDecipher
-            </h1>
+            <h1 className="m-0 text-2xl font-semibold tracking-tight">RazorDecipher</h1>
 
             <nav className="flex items-center gap-2">
               <NavLink to="/" label="Home" />
@@ -51,7 +56,14 @@ export default function Layout() {
                   <button
                     type="button"
                     onClick={logout}
-                    className="rounded-lg px-3 py-2 text-sm font-medium text-slate-700 transition hover:bg-slate-100 hover:text-slate-900"
+                    className="
+                      cursor-pointer
+                      rounded-lg px-3 py-2 text-sm font-medium
+                      text-slate-600
+                      transition
+                      hover:bg-rose-50 hover:text-rose-700
+                      focus:outline-none focus:ring-2 focus:ring-rose-200
+                    "
                   >
                     Logout
                   </button>
@@ -68,7 +80,6 @@ export default function Layout() {
         </div>
       </div>
 
-      {/* Footer spans full width, but its INNER content matches the same container */}
       <footer className="border-t border-slate-200 bg-white">
         <div className="mx-auto w-full max-w-5xl px-8 py-8 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between text-sm text-slate-500">
           <div>© {new Date().getFullYear()} RazorDecipher</div>
@@ -79,11 +90,7 @@ export default function Layout() {
             rel="noopener noreferrer"
             className="inline-flex items-center gap-2 text-slate-600 hover:text-slate-900 transition"
           >
-            <img
-              src={whiteBirchLogo}
-              alt="White Birch Ventures"
-              className="h-12 w-auto opacity-80"
-            />
+            <img src={whiteBirchLogo} alt="White Birch Ventures" className="h-12 w-auto opacity-80" />
             <span className="font-medium">Powered by White Birch Ventures</span>
           </a>
         </div>

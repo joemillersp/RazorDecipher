@@ -77,7 +77,6 @@ export function suggestDensity(req: DensitySuggestRequest) {
   });
 }
 
-// ---- Quick Create (placeholder; endpoint not wired yet) ----
 export type QuickCreateIngredientRequest = {
   name: string;
   defaultUnit: string;
@@ -96,4 +95,32 @@ export type QuickCreateIngredientResponse = {
 export function quickCreateIngredient(req: QuickCreateIngredientRequest) {
   // Intentionally calling an endpoint that doesn't exist yet (UI-first).
   return apiPost<QuickCreateIngredientResponse>("/api/ingredients/quick", req);
+}
+
+export type PagedResult<T> = {
+  items: T[];
+  page: number;
+  pageSize: number;
+  total: number;
+  totalPages: number;
+};
+
+export type IngredientQueryParams = {
+  q?: string;
+  page?: number;
+  pageSize?: number;
+  sort?: string; // "name" | "defaultUnit" | "updatedUtc" | "recipesCount" | "brand"
+  dir?: "asc" | "desc";
+};
+
+export function getIngredientsPaged(params: IngredientQueryParams) {
+  const sp = new URLSearchParams();
+
+  if (params.q?.trim()) sp.set("q", params.q.trim());
+  sp.set("page", String(params.page ?? 1));
+  sp.set("pageSize", String(params.pageSize ?? 25));
+  sp.set("sort", params.sort ?? "updatedUtc");
+  sp.set("dir", params.dir ?? "desc");
+
+  return apiGet<PagedResult<IngredientListItem>>(`/api/ingredients/paged?${sp.toString()}`);
 }

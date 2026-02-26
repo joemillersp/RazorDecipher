@@ -1,18 +1,18 @@
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 
-import Card from "../components/Card";
-import Button from "../components/Button";
-import Field from "../components/Field";
-import Input from "../components/Input";
+import Card from "../../components/Card";
+import Button from "../../components/Button";
+import Field from "../../components/Field";
+import Input from "../../components/Input";
 
 import {
   getIngredients,
   updateIngredient,
   type IngredientListItem,
   type UpsertIngredientRequest,
-} from "../api/ingredients";
-import { getUnits, type UnitDto } from "../api/units";
+} from "../../api/ingredients";
+import { getUnits, type UnitDto } from "../../api/units";
 
 function labelUnit(u: UnitDto) {
   return `${u.name} (${u.abbreviation})`;

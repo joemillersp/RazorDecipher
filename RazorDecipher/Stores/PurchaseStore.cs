@@ -4,6 +4,8 @@ using RazorDecipher.Data;
 using RazorDecipher.DTOs;
 using RazorDecipher.Models;
 using System.Security.Claims;
+using RazorDecipher.Services;
+using System.Text.Json;
 
 namespace RazorDecipher.Stores;
 
@@ -39,6 +41,108 @@ public class PurchaseStore
                 p.Lines.Sum(x => x.LineTotal)
             ))
             .ToListAsync();
+    }
+
+    public async Task<PagedResult<PurchaseListItem>> GetPagedAsync(
+    ClaimsPrincipal user,
+    string? q,
+    int page,
+    int pageSize,
+    string? sort,
+    string? dir)
+    {
+        var userId = await UserIdOrThrow(user);
+
+        page = page < 1 ? 1 : page;
+        pageSize = pageSize < 1 ? 25 : pageSize;
+        pageSize = pageSize > 200 ? 200 : pageSize;
+
+        var qTrim = (q ?? "").Trim();
+        var sortKey = (sort ?? "purchasedAtUtc").Trim().ToLowerInvariant();
+        var dirKey = (dir ?? "desc").Trim().ToLowerInvariant();
+        var desc = dirKey != "asc";
+
+        IQueryable<Purchase> baseQuery = _db.Purchases
+            .AsNoTracking()
+            .Where(p => p.UserId == userId);
+
+        // search (VendorName + ReferenceNumber + Notes)
+        if (!string.IsNullOrWhiteSpace(qTrim))
+        {
+            var qLower = qTrim.ToLower();
+            baseQuery = baseQuery.Where(p =>
+                (p.VendorName != null && p.VendorName.ToLower().Contains(qLower)) ||
+                (p.ReferenceNumber != null && p.ReferenceNumber.ToLower().Contains(qLower)) ||
+                (p.Notes != null && p.Notes.ToLower().Contains(qLower))
+            );
+        }
+
+        var total = await baseQuery.CountAsync();
+        var totalPages = (int)Math.Ceiling(total / (double)pageSize);
+        if (totalPages == 0) totalPages = 1;
+        if (page > totalPages) page = totalPages;
+
+        // ORDER BY BEFORE projecting
+        // Supported sort keys:
+        // purchasedAtUtc, updatedUtc, vendorName, referenceNumber, linesCount, total
+        if (sortKey == "linescount")
+        {
+            baseQuery = desc
+                ? baseQuery.OrderByDescending(p => p.Lines.Count).ThenByDescending(p => p.PurchasedAtUtc)
+                : baseQuery.OrderBy(p => p.Lines.Count).ThenByDescending(p => p.PurchasedAtUtc);
+        }
+        else if (sortKey == "total")
+        {
+            // Note: Sum over empty collection -> 0 (EF typically translates fine)
+            baseQuery = desc
+                ? baseQuery.OrderByDescending(p => p.Lines.Sum(l => l.LineTotal)).ThenByDescending(p => p.PurchasedAtUtc)
+                : baseQuery.OrderBy(p => p.Lines.Sum(l => l.LineTotal)).ThenByDescending(p => p.PurchasedAtUtc);
+        }
+        else
+        {
+            baseQuery = (sortKey, desc) switch
+            {
+                ("purchasedatutc", false) => baseQuery.OrderBy(p => p.PurchasedAtUtc),
+                ("purchasedatutc", true) => baseQuery.OrderByDescending(p => p.PurchasedAtUtc),
+
+                ("updatedutc", false) => baseQuery.OrderBy(p => p.UpdatedUtc).ThenByDescending(p => p.PurchasedAtUtc),
+                ("updatedutc", true) => baseQuery.OrderByDescending(p => p.UpdatedUtc).ThenByDescending(p => p.PurchasedAtUtc),
+
+                ("vendorname", false) => baseQuery.OrderBy(p => p.VendorName).ThenByDescending(p => p.PurchasedAtUtc),
+                ("vendorname", true) => baseQuery.OrderByDescending(p => p.VendorName).ThenByDescending(p => p.PurchasedAtUtc),
+
+                ("referencenumber", false) => baseQuery.OrderBy(p => p.ReferenceNumber).ThenByDescending(p => p.PurchasedAtUtc),
+                ("referencenumber", true) => baseQuery.OrderByDescending(p => p.ReferenceNumber).ThenByDescending(p => p.PurchasedAtUtc),
+
+                _ => baseQuery.OrderByDescending(p => p.PurchasedAtUtc),
+            };
+        }
+
+        // paging on entity query
+        var pageQuery = baseQuery
+            .Skip((page - 1) * pageSize)
+            .Take(pageSize);
+
+        // project AFTER paging
+        var items = await pageQuery
+            .Select(p => new PurchaseListItem(
+                p.Id,
+                p.PurchasedAtUtc,
+                p.VendorName,
+                p.ReferenceNumber,
+                p.UpdatedUtc,
+                p.Lines.Count,
+                p.Lines.Sum(x => x.LineTotal)
+            ))
+            .ToListAsync();
+
+        return new PagedResult<PurchaseListItem>(
+            items,
+            page,
+            pageSize,
+            total,
+            totalPages
+        );
     }
 
     public async Task<PurchaseDetail?> GetOneAsync(ClaimsPrincipal user, Guid id)
@@ -207,5 +311,178 @@ public class PurchaseStore
         purchase.UpdatedUtc = DateTime.UtcNow;
 
         await _db.SaveChangesAsync();
+    }
+
+    public async Task<PurchaseUpload> CreateUploadAsync(
+        ClaimsPrincipal user,
+        string originalFileName,
+        string contentType,
+        long sizeBytes,
+        string storageKey)
+    {
+        var userId = await UserIdOrThrow(user);
+
+        var u = new PurchaseUpload
+        {
+            Id = Guid.NewGuid(),
+            UserId = userId,
+            OriginalFileName = originalFileName,
+            ContentType = contentType,
+            SizeBytes = sizeBytes,
+            StorageKey = storageKey,
+            Status = PurchaseUploadStatus.Uploaded,
+            CreatedUtc = DateTime.UtcNow,
+            UpdatedUtc = DateTime.UtcNow
+        };
+
+        _db.PurchaseUploads.Add(u);
+        await _db.SaveChangesAsync();
+        return u;
+    }
+
+    public async Task UpdateUploadParsedAsync(ClaimsPrincipal user, Guid uploadId, PurchaseParseDraft draft)
+    {
+        var userId = await UserIdOrThrow(user);
+
+        var u = await _db.PurchaseUploads
+            .FirstOrDefaultAsync(x => x.Id == uploadId && x.UserId == userId)
+            ?? throw new KeyNotFoundException("Upload not found.");
+
+        u.ParsedJson = JsonSerializer.Serialize(draft);
+        u.Status = PurchaseUploadStatus.Parsed;
+        u.ErrorMessage = null;
+        u.UpdatedUtc = DateTime.UtcNow;
+
+        await _db.SaveChangesAsync();
+    }
+
+    public async Task MarkUploadFailedAsync(ClaimsPrincipal user, Guid uploadId, string error)
+    {
+        var userId = await UserIdOrThrow(user);
+
+        var u = await _db.PurchaseUploads
+            .FirstOrDefaultAsync(x => x.Id == uploadId && x.UserId == userId)
+            ?? throw new KeyNotFoundException("Upload not found.");
+
+        u.Status = PurchaseUploadStatus.Failed;
+        u.ErrorMessage = (error ?? "Unknown error").Trim();
+        u.UpdatedUtc = DateTime.UtcNow;
+
+        await _db.SaveChangesAsync();
+    }
+
+    // Confirm = create Purchase + lines (and create missing Ingredients as requested)
+    public async Task<Guid> ConfirmUploadAsync(ClaimsPrincipal user, PurchaseConfirmRequest req)
+    {
+        var userId = await UserIdOrThrow(user);
+
+        var upload = await _db.PurchaseUploads
+            .FirstOrDefaultAsync(x => x.Id == req.UploadId && x.UserId == userId)
+            ?? throw new KeyNotFoundException("Upload not found.");
+
+        if (upload.Status == PurchaseUploadStatus.Confirmed && upload.PurchaseId.HasValue)
+            return upload.PurchaseId.Value;
+
+        if (req.Lines == null || req.Lines.Count == 0)
+            throw new ArgumentException("At least one line is required.");
+
+        // Transaction keeps it clean
+        using var tx = await _db.Database.BeginTransactionAsync();
+
+        var purchase = new Purchase
+        {
+            Id = Guid.NewGuid(),
+            UserId = userId,
+            PurchasedAtUtc = req.PurchasedAtUtc == default ? DateTime.UtcNow : req.PurchasedAtUtc,
+            VendorName = string.IsNullOrWhiteSpace(req.VendorName) ? null : req.VendorName.Trim(),
+            ReferenceNumber = string.IsNullOrWhiteSpace(req.ReferenceNumber) ? null : req.ReferenceNumber.Trim(),
+            Notes = string.IsNullOrWhiteSpace(req.Notes) ? null : req.Notes.Trim(),
+            CreatedUtc = DateTime.UtcNow,
+            UpdatedUtc = DateTime.UtcNow
+        };
+
+        _db.Purchases.Add(purchase);
+
+        foreach (var l in req.Lines)
+        {
+            if (l.LineTotal < 0) throw new ArgumentException("LineTotal must be >= 0.");
+            if (l.Quantity <= 0) throw new ArgumentException("Quantity must be > 0.");
+            if (string.IsNullOrWhiteSpace(l.Unit)) throw new ArgumentException("Unit is required.");
+
+            Guid ingredientId;
+
+            if (l.IngredientId.HasValue)
+            {
+                var ok = await _db.Ingredients.AnyAsync(i => i.Id == l.IngredientId.Value && i.UserId == userId);
+                if (!ok) throw new KeyNotFoundException("Ingredient not found.");
+                ingredientId = l.IngredientId.Value;
+            }
+            else if (l.CreateIngredient is not null)
+            {
+                // Use your existing quick-create logic style, but inline to avoid dependency loops.
+                var name = (l.CreateIngredient.Name ?? "").Trim();
+                if (string.IsNullOrWhiteSpace(name)) throw new ArgumentException("CreateIngredient.Name required.");
+
+                var defaultUnit = string.IsNullOrWhiteSpace(l.CreateIngredient.DefaultUnit) ? "g" : l.CreateIngredient.DefaultUnit.Trim();
+                var isGeneral = l.CreateIngredient.IsGeneral;
+                var brand = isGeneral ? null : (string.IsNullOrWhiteSpace(l.CreateIngredient.Brand) ? null : l.CreateIngredient.Brand.Trim());
+
+                var existing = await _db.Ingredients
+                    .Where(i => i.UserId == userId)
+                    .Where(i => i.Name.ToLower() == name.ToLower())
+                    .Where(i => (i.Brand ?? "") == (brand ?? ""))
+                    .FirstOrDefaultAsync();
+
+                if (existing != null)
+                {
+                    ingredientId = existing.Id;
+                }
+                else
+                {
+                    var ing = new Ingredient
+                    {
+                        Id = Guid.NewGuid(),
+                        UserId = userId,
+                        Name = name,
+                        DefaultUnit = defaultUnit,
+                        UpdatedUtc = DateTime.UtcNow,
+                        IsGeneral = isGeneral,
+                        Brand = brand
+                    };
+                    _db.Ingredients.Add(ing);
+                    ingredientId = ing.Id;
+                }
+            }
+            else
+            {
+                throw new ArgumentException("Each line must have IngredientId or CreateIngredient.");
+            }
+
+            var pl = new PurchaseLine
+            {
+                Id = Guid.NewGuid(),
+                PurchaseId = purchase.Id,
+                IngredientId = ingredientId,
+                Quantity = l.Quantity,
+                Unit = l.Unit.Trim(),
+                LineTotal = l.LineTotal,
+                PackSizeText = string.IsNullOrWhiteSpace(l.PackSizeText) ? null : l.PackSizeText.Trim(),
+                CreatedUtc = DateTime.UtcNow,
+                UpdatedUtc = DateTime.UtcNow
+            };
+
+            _db.PurchaseLines.Add(pl);
+        }
+
+        await _db.SaveChangesAsync();
+
+        upload.Status = PurchaseUploadStatus.Confirmed;
+        upload.PurchaseId = purchase.Id;
+        upload.UpdatedUtc = DateTime.UtcNow;
+
+        await _db.SaveChangesAsync();
+        await tx.CommitAsync();
+
+        return purchase.Id;
     }
 }

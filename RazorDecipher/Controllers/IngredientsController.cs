@@ -50,4 +50,17 @@ public class IngredientsController : ControllerBase
         var created = await _ingredientStore.QuickCreateAsync(User, req);
         return Ok(created);
     }
+
+    // GET /api/ingredients/paged?q=tom&page=1&pageSize=25&sort=updatedUtc&dir=desc
+    [HttpGet("paged")]
+    public async Task<ActionResult<PagedResult<IngredientListItem>>> GetPaged(
+        [FromQuery] string? q,
+        [FromQuery] int page = 1,
+        [FromQuery] int pageSize = 25,
+        [FromQuery] string? sort = "updatedUtc",
+        [FromQuery] string? dir = "desc")
+    {
+        var result = await _ingredientStore.GetPagedAsync(User, q, page, pageSize, sort, dir);
+        return Ok(result);
+    }
 }

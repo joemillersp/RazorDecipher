@@ -782,28 +782,24 @@ export default function RecipeEditPage() {
                   </Field>
                 </div>
 
-                {/* Selected pill (no layout shift) */}
+                {/* Selected (render as an input-shaped control so it lines up exactly) */}
                 <div className="md:col-span-2">
-                  <Field label=" ">
-                    <div className="h-10 flex items-center">
-                      <div
-                        className={[
-                          "inline-flex items-center gap-2 rounded-full border px-2.5 py-1 text-xs",
-                          addRiForm.ingredientId
-                            ? "border-emerald-200 bg-emerald-50 text-emerald-800"
-                            : "border-slate-200 bg-slate-50 text-slate-500",
-                        ].join(" ")}
-                        aria-live="polite"
-                      >
-                        <span className="select-none">
-                          {addRiForm.ingredientId ? "✓" : "·"}
-                        </span>
-                        <span className="truncate">
-                          {addRiForm.ingredientId
-                            ? `Selected: ${selectedIngredient?.name ?? "ingredient"}`
-                            : ""}
-                        </span>
-                      </div>
+                  <Field label={"\u00A0"}>
+                    <div
+                      className={[
+                        "h-10 w-full rounded-xl border px-3 text-sm flex items-center",
+                        addRiForm.ingredientId
+                          ? "border-emerald-200 bg-emerald-50 text-emerald-800"
+                          : "border-slate-200 bg-white text-slate-500",
+                      ].join(" ")}
+                      aria-live="polite"
+                    >
+                      <span className="mr-2 select-none">{addRiForm.ingredientId ? "✓" : ""}</span>
+                      <span className="truncate">
+                        {addRiForm.ingredientId
+                          ? `Selected: ${selectedIngredient?.name ?? "ingredient"}`
+                          : "No ingredient selected"}
+                      </span>
                     </div>
                   </Field>
                 </div>

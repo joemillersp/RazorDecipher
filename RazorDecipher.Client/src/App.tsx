@@ -1,8 +1,6 @@
 import { BrowserRouter, Routes, Route } from "react-router-dom";
 import Layout from "./components/Layout";
 import HomePage from "./pages/HomePage";
-import IngredientsPage from "./pages/IngredientsPage";
-import PurchasesPage from "./pages/PurchasesPage";
 import LoginPage from "./pages/LoginPage";
 import AccountPage from "./pages/AccountPage";
 import { RequireAnon, RequireAuth } from "./auth/RequireAuth";
@@ -10,7 +8,11 @@ import { AuthProvider } from "./auth/AuthContext";
 import RecipesListPage from "./pages/Recipes/RecipesListPage";
 import RecipeNewPage from "./pages/Recipes/RecipeNewPage";
 import RecipeEditPage from "./pages/Recipes/RecipeEditPage";
-import IngredientEditPage from "./pages/IngredientEditPage";
+import PurchasesListPage from "./pages/Purchases/PurchasesListPage";
+import PurchaseUploadPage from "./pages/Purchases/PurchaseUploadPage";
+import PurchaseDetailPage from "./pages/Purchases/PurchaseDetailPage";
+import IngredientEditPage from "./pages/Ingredients/IngredientEditPage";
+import IngredientsPage from "./pages/Ingredients/IngredientsPage";
 
 export default function App() {
   return (
@@ -23,11 +25,14 @@ export default function App() {
             <Route path="/login" element={<RequireAnon><LoginPage /></RequireAnon>} />
 
             {/* Authed */}
-            <Route path="/purchases" element={<RequireAuth><PurchasesPage /></RequireAuth>} />
+            {/* Purchases */}
+            <Route path="/purchases" element={<RequireAuth><PurchasesListPage /></RequireAuth>} />
+            <Route path="/purchases/upload" element={<RequireAuth><PurchaseUploadPage /></RequireAuth>} />
+            <Route path="/purchases/:id" element={<RequireAuth><PurchaseDetailPage /></RequireAuth>} />
 
             {/* Ingredients */}
-            <Route path="/ingredients" element={<IngredientsPage />} />
-            <Route path="/ingredients/:id" element={<IngredientEditPage />} />
+            <Route path="/ingredients" element={<RequireAuth><IngredientsPage /></RequireAuth>} />
+            <Route path="/ingredients/:id" element={<RequireAuth><IngredientEditPage /></RequireAuth>} />
 
             {/* Recipes */}
             <Route path="/recipes" element={<RequireAuth><RecipesListPage /></RequireAuth>} />

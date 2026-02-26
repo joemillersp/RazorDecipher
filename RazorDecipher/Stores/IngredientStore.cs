@@ -51,6 +51,116 @@ public class IngredientStore
             .ToListAsync();
     }
 
+    public async Task<PagedResult<IngredientListItem>> GetPagedAsync(
+    ClaimsPrincipal user,
+    string? q,
+    int page,
+    int pageSize,
+    string? sort,
+    string? dir)
+    {
+        var userId = await UserIdOrThrow(user);
+
+        page = page < 1 ? 1 : page;
+        pageSize = pageSize < 1 ? 25 : pageSize;
+        pageSize = pageSize > 200 ? 200 : pageSize;
+
+        var qTrim = (q ?? "").Trim();
+        var sortKey = (sort ?? "updatedUtc").Trim().ToLowerInvariant();
+        var dirKey = (dir ?? "desc").Trim().ToLowerInvariant();
+        var desc = dirKey != "asc";
+
+        IQueryable<Ingredient> baseQuery = _db.Ingredients
+            .AsNoTracking()
+            .Where(i => i.UserId == userId);
+
+        // search (Name + Brand)
+        if (!string.IsNullOrWhiteSpace(qTrim))
+        {
+            var qLower = qTrim.ToLower();
+            baseQuery = baseQuery.Where(i =>
+                i.Name.ToLower().Contains(qLower) ||
+                (i.Brand != null && i.Brand.ToLower().Contains(qLower))
+            );
+        }
+
+        var total = await baseQuery.CountAsync();
+        var totalPages = (int)Math.Ceiling(total / (double)pageSize);
+        if (totalPages == 0) totalPages = 1;
+        if (page > totalPages) page = totalPages;
+
+        // ORDER BY BEFORE projecting into IngredientListItem
+        if (sortKey == "recipescount")
+        {
+            // sort by correlated count (works), then stable tie-breakers
+            baseQuery = desc
+                ? baseQuery
+                    .OrderByDescending(i => _db.RecipeIngredients.Count(ri =>
+                        ri.IngredientId == i.Id &&
+                        ri.Recipe.UserId == userId
+                    ))
+                    .ThenBy(i => i.Name)
+                : baseQuery
+                    .OrderBy(i => _db.RecipeIngredients.Count(ri =>
+                        ri.IngredientId == i.Id &&
+                        ri.Recipe.UserId == userId
+                    ))
+                    .ThenBy(i => i.Name);
+        }
+        else
+        {
+            // all other sorts are pure Ingredient fields
+            baseQuery = (sortKey, desc) switch
+            {
+                ("name", false) => baseQuery.OrderBy(i => i.Name),
+                ("name", true) => baseQuery.OrderByDescending(i => i.Name),
+
+                ("defaultunit", false) => baseQuery.OrderBy(i => i.DefaultUnit).ThenBy(i => i.Name),
+                ("defaultunit", true) => baseQuery.OrderByDescending(i => i.DefaultUnit).ThenBy(i => i.Name),
+
+                ("updatedutc", false) => baseQuery.OrderBy(i => i.UpdatedUtc).ThenBy(i => i.Name),
+                ("updatedutc", true) => baseQuery.OrderByDescending(i => i.UpdatedUtc).ThenBy(i => i.Name),
+
+                ("brand", false) => baseQuery.OrderBy(i => i.Brand).ThenBy(i => i.Name),
+                ("brand", true) => baseQuery.OrderByDescending(i => i.Brand).ThenBy(i => i.Name),
+
+                _ => baseQuery.OrderByDescending(i => i.UpdatedUtc).ThenBy(i => i.Name),
+            };
+        }
+
+        // paging on entity query
+        var pageQuery = baseQuery
+            .Skip((page - 1) * pageSize)
+            .Take(pageSize);
+
+        // project AFTER paging
+        var items = await pageQuery
+            .Select(i => new IngredientListItem(
+                i.Id,
+                i.Name,
+                i.DefaultUnit,
+                i.UpdatedUtc,
+                i.IsGeneral,
+                i.Brand,
+                i.DensityMassValue,
+                i.DensityMassUnit,
+                i.DensityVolumeValue,
+                i.DensityVolumeUnit,
+                _db.RecipeIngredients.Count(ri =>
+                    ri.IngredientId == i.Id &&
+                    ri.Recipe.UserId == userId
+                )
+            ))
+            .ToListAsync();
+
+        return new PagedResult<IngredientListItem>(
+            items,
+            page,
+            pageSize,
+            total,
+            totalPages
+        );
+    }
 
     public async Task CreateAsync(System.Security.Claims.ClaimsPrincipal user, CreateIngredientRequest req)
     {

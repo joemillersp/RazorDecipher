@@ -1,20 +1,21 @@
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 
-import Card from "../components/Card";
-import Button from "../components/Button";
-import Field from "../components/Field";
-import Input from "../components/Input";
+import Card from "../../components/Card";
+import Button from "../../components/Button";
+import Field from "../../components/Field";
+import Input from "../../components/Input";
 
 import {
   createIngredient,
-  getIngredients,
   deleteIngredient,
+  getIngredientsPaged,
   suggestDensity,
   type IngredientListItem,
+  type PagedResult,
   type UpsertIngredientRequest,
-} from "../api/ingredients";
-import { getUnits, type UnitDto } from "../api/units";
+} from "../../api/ingredients";
+import { getUnits, type UnitDto } from "../../api/units";
 
 function labelUnit(u: UnitDto) {
   return `${u.name} (${u.abbreviation})`;
@@ -40,10 +41,12 @@ type SuggestMeta = {
 
 const emptySuggestMeta: SuggestMeta = { note: null, confidence: null };
 
+type SortKey = "name" | "defaultUnit" | "updatedUtc" | "recipesCount" | "brand";
+type SortDir = "asc" | "desc";
+
 export default function IngredientsPage() {
   const nav = useNavigate();
 
-  const [items, setItems] = useState<IngredientListItem[]>([]);
   const [error, setError] = useState("");
 
   // Units
@@ -102,12 +105,54 @@ export default function IngredientsPage() {
     };
   }
 
-  async function load() {
+  // ---- LIST (paged) ----
+  const [paged, setPaged] = useState<PagedResult<IngredientListItem> | null>(null);
+  const [listBusy, setListBusy] = useState(false);
+
+  const [q, setQ] = useState("");
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(25);
+
+  const [sort, setSort] = useState<SortKey>("updatedUtc");
+  const [dir, setDir] = useState<SortDir>("desc");
+
+  function toggleSort(next: SortKey) {
+    if (sort === next) {
+      setDir((d) => (d === "asc" ? "desc" : "asc"));
+    } else {
+      setSort(next);
+      setDir(next === "name" ? "asc" : "desc");
+    }
+    setPage(1);
+  }
+
+  function sortIcon(col: SortKey) {
+    if (sort !== col) return "↕";
+    return dir === "asc" ? "↑" : "↓";
+  }
+
+  function formatUpdated(iso: string) {
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return "—";
+    return d.toLocaleString(undefined, { year: "numeric", month: "short", day: "2-digit" });
+  }
+
+  async function loadList(opts?: { page?: number; q?: string; sort?: SortKey; dir?: SortDir; pageSize?: number }) {
     setError("");
+    setListBusy(true);
     try {
-      setItems(await getIngredients());
+      const res = await getIngredientsPaged({
+        q: opts?.q ?? q,
+        page: opts?.page ?? page,
+        pageSize: opts?.pageSize ?? pageSize,
+        sort: opts?.sort ?? sort,
+        dir: opts?.dir ?? dir,
+      });
+      setPaged(res);
     } catch (e: any) {
       setError(String(e?.message ?? e));
+    } finally {
+      setListBusy(false);
     }
   }
 
@@ -125,9 +170,24 @@ export default function IngredientsPage() {
   }
 
   useEffect(() => {
-    load();
     loadUnits();
   }, []);
+
+  // initial list load + reload on sort/page/pageSize
+  useEffect(() => {
+    loadList();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [page, pageSize, sort, dir]);
+
+  // debounced search
+  useEffect(() => {
+    const t = window.setTimeout(() => {
+      setPage(1);
+      loadList({ page: 1, q });
+    }, 300);
+    return () => window.clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [q]);
 
   function applyDefaultUnitSnap(prev: UpsertIngredientRequest, nextDefaultUnit: string): UpsertIngredientRequest {
     // If default is mass, snap mass unit to it
@@ -223,7 +283,7 @@ export default function IngredientsPage() {
               await createIngredient(sanitizeUpsert(form));
               setForm((prev) => ({ ...emptyIngredient, defaultUnit: prev.defaultUnit }));
               resetCreateSuggest();
-              await load();
+              await loadList({ page: 1 }); // refresh list
             } catch (e: any) {
               setError(String(e?.message ?? e));
             }
@@ -400,93 +460,181 @@ export default function IngredientsPage() {
       <Card
         title="My ingredients"
         right={
-          <div className="text-sm text-slate-600">
-            {items.length} total
+          <div className="flex items-center gap-3">
+            <div className="w-64">
+              <Input
+                value={q}
+                placeholder="Search name or brand…"
+                onChange={(e) => setQ(e.target.value)}
+                disabled={listBusy}
+              />
+            </div>
+
+            <select
+              className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm"
+              value={pageSize}
+              onChange={(e) => {
+                setPageSize(Number(e.target.value));
+                setPage(1);
+              }}
+              disabled={listBusy}
+              aria-label="Page size"
+            >
+              {[10, 25, 50, 100].map((n) => (
+                <option key={n} value={n}>
+                  {n}/page
+                </option>
+              ))}
+            </select>
+
+            <div className="text-sm text-slate-600">{paged ? `${paged.total} total` : "—"}</div>
           </div>
         }
       >
-        {items.length === 0 ? (
-          <p className="text-sm text-slate-600">No ingredients yet.</p>
+        {!paged || paged.items.length === 0 ? (
+          <p className="text-sm text-slate-600">{listBusy ? "Loading…" : "No ingredients found."}</p>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full border-separate border-spacing-0">
-              <thead>
-                <tr className="text-left text-xs text-slate-500">
-                  <th className="border-b border-slate-200 py-2 pr-3">Name</th>
-                  <th className="border-b border-slate-200 py-2 pr-3">Default</th>
-                  <th className="border-b border-slate-200 py-2 pr-3">Density</th>
-                  <th className="border-b border-slate-200 py-2 pr-3">Used</th>
-                  <th className="border-b border-slate-200 py-2 text-right">Actions</th>
-                </tr>
-              </thead>
+          <div className="space-y-3">
+            <div className="overflow-x-auto">
+              <table className="w-full border-separate border-spacing-0">
+                <thead>
+                  <tr className="text-left text-xs text-slate-500">
+                    <th className="border-b border-slate-200 py-2 pr-3">
+                      <button
+                        type="button"
+                        className="inline-flex items-center gap-2 hover:text-slate-700"
+                        onClick={() => toggleSort("name")}
+                      >
+                        Name <span className="text-slate-400">{sortIcon("name")}</span>
+                      </button>
+                    </th>
 
-              <tbody className="text-sm">
-                {items.map((i) => {
-                  const used = i.recipesCount ?? 0;
+                    <th className="border-b border-slate-200 py-2 pr-3">
+                      <button
+                        type="button"
+                        className="inline-flex items-center gap-2 hover:text-slate-700"
+                        onClick={() => toggleSort("defaultUnit")}
+                      >
+                        Default <span className="text-slate-400">{sortIcon("defaultUnit")}</span>
+                      </button>
+                    </th>
 
-                  const density =
-                    i.densityMassValue != null && i.densityMassUnit && i.densityVolumeUnit
-                      ? `${i.densityMassValue} ${i.densityMassUnit} / 1 ${i.densityVolumeUnit}`
-                      : "—";
+                    <th className="border-b border-slate-200 py-2 pr-3">Density</th>
 
-                  const name = !i.isGeneral && i.brand ? `${i.name} (${i.brand})` : i.name;
+                    <th className="border-b border-slate-200 py-2 pr-3">
+                      <button
+                        type="button"
+                        className="inline-flex items-center gap-2 hover:text-slate-700"
+                        onClick={() => toggleSort("recipesCount")}
+                      >
+                        Used <span className="text-slate-400">{sortIcon("recipesCount")}</span>
+                      </button>
+                    </th>
 
-                  return (
-                    <tr key={i.id} className="hover:bg-slate-50">
-                      <td className="border-b border-slate-100 py-2 pr-3 font-medium text-slate-900">
-                        {name}
-                      </td>
+                    <th className="border-b border-slate-200 py-2 pr-3">
+                      <button
+                        type="button"
+                        className="inline-flex items-center gap-2 hover:text-slate-700"
+                        onClick={() => toggleSort("updatedUtc")}
+                      >
+                        Last updated <span className="text-slate-400">{sortIcon("updatedUtc")}</span>
+                      </button>
+                    </th>
 
-                      <td className="border-b border-slate-100 py-2 pr-3 text-slate-700">
-                        {i.defaultUnit}
-                      </td>
+                    <th className="border-b border-slate-200 py-2 text-right">Actions</th>
+                  </tr>
+                </thead>
 
-                      <td className="border-b border-slate-100 py-2 pr-3 text-slate-700">
-                        {density}
-                      </td>
+                <tbody className="text-sm">
+                  {paged.items.map((i) => {
+                    const used = i.recipesCount ?? 0;
 
-                      <td className="border-b border-slate-100 py-2 pr-3 text-slate-700">
-                        {used === 0 ? "—" : `${used} recipe${used === 1 ? "" : "s"}`}
-                      </td>
+                    const density =
+                      i.densityMassValue != null && i.densityMassUnit && i.densityVolumeUnit
+                        ? `${i.densityMassValue} ${i.densityMassUnit} / 1 ${i.densityVolumeUnit}`
+                        : "—";
 
-                      <td className="border-b border-slate-100 py-2 text-right">
-                        <div className="inline-flex items-center gap-2">
-                          <Button
-                            variant="secondary"
-                            disabled={!unitsLoaded}
-                            onClick={() => nav(`/ingredients/${i.id}`)}
-                          >
-                            Edit
-                          </Button>
+                    const name = !i.isGeneral && i.brand ? `${i.name} (${i.brand})` : i.name;
 
-                          <Button
-                            variant="danger"
-                            disabled={!unitsLoaded || used > 0}
-                            onClick={async () => {
-                              setError("");
-                              try {
-                                await deleteIngredient(i.id);
-                                setItems((prev) => prev.filter((x) => x.id !== i.id));
-                              } catch (e: any) {
-                                setError(String(e?.message ?? e));
-                              }
-                            }}
-                          >
-                            {used > 0
-                              ? `In Use `
-                              : "Delete"}
-                          </Button>
-                        </div>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
+                    return (
+                      <tr key={i.id} className="hover:bg-slate-50">
+                        <td className="border-b border-slate-100 py-2 pr-3 font-medium text-slate-900">
+                          {name}
+                        </td>
 
-            {/* small helper text */}
-            <div className="mt-2 text-xs text-slate-500">
-              Tip: Ingredients used by recipes can’t be deleted.
+                        <td className="border-b border-slate-100 py-2 pr-3 text-slate-700">
+                          {i.defaultUnit}
+                        </td>
+
+                        <td className="border-b border-slate-100 py-2 pr-3 text-slate-700">
+                          {density}
+                        </td>
+
+                        <td className="border-b border-slate-100 py-2 pr-3 text-slate-700">
+                          {used === 0 ? "—" : `${used} recipe${used === 1 ? "" : "s"}`}
+                        </td>
+
+                        <td className="border-b border-slate-100 py-2 pr-3 text-slate-700">
+                          {formatUpdated(i.updatedUtc)}
+                        </td>
+
+                        <td className="border-b border-slate-100 py-2 text-right">
+                          <div className="inline-flex items-center gap-2">
+                            <Button variant="secondary" disabled={!unitsLoaded} onClick={() => nav(`/ingredients/${i.id}`)}>
+                              Edit
+                            </Button>
+
+                            <Button
+                              variant="danger"
+                              disabled={!unitsLoaded || used > 0}
+                              onClick={async () => {
+                                setError("");
+                                try {
+                                  await deleteIngredient(i.id);
+                                  await loadList(); // reload page (keeps paging correct)
+                                } catch (e: any) {
+                                  setError(String(e?.message ?? e));
+                                }
+                              }}
+                            >
+                              {used > 0 ? "In Use" : "Delete"}
+                            </Button>
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+ 
+              <div className="mt-2 text-xs text-slate-500">Tip: Ingredients used by recipes can’t be deleted.</div>
+            </div>
+
+            {/* Pagination */}
+            <div className="flex items-center justify-between text-sm">
+              <div className="text-slate-600">
+                Page {paged.page} of {paged.totalPages}
+              </div>
+
+              <div className="flex items-center gap-2">
+                <Button
+                  variant="secondary"
+                  type="button"
+                  disabled={listBusy || paged.page <= 1}
+                  onClick={() => setPage((p) => Math.max(1, p - 1))}
+                >
+                  Prev
+                </Button>
+
+                <Button
+                  variant="secondary"
+                  type="button"
+                  disabled={listBusy || paged.page >= paged.totalPages}
+                  onClick={() => setPage((p) => p + 1)}
+                >
+                  Next
+                </Button>
+              </div>
             </div>
           </div>
         )}

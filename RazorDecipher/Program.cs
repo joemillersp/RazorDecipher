@@ -56,6 +56,7 @@ builder.Services.AddControllers();
 
 // Services
 builder.Services.AddHttpClient<IDensitySuggestionService, OpenAiDensitySuggestionService>();
+builder.Services.AddHttpClient<IReceiptParseService, OpenAiReceiptParseService>();
 
 //Stores
 builder.Services.AddScoped<IngredientStore>();
