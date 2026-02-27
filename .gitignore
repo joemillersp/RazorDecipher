@@ -1,114 +1,63 @@
-# ============================
-# ASP.NET Core / Razor Pages
-# + React (Vite)
-# ============================
-
-# ----------------------------
-# Build outputs
-# ----------------------------
+# Build outputs and dependencies
 bin/
 obj/
 out/
 publish/
-
-# React / Vite build output
 dist/
 dist-ssr/
 .vite/
+node_modules/
+packages/
+*.nupkg
+*.snupkg
+*.tsbuildinfo
 
-# ----------------------------
-# IDEs and tooling
-# ----------------------------
+# Editors and local settings
 .vs/
 .vscode/
 .idea/
-
-# ----------------------------
-# User-specific files
-# ----------------------------
 *.user
 *.suo
 *.userosscache
 *.sln.docstates
+.env
+.env.*
+!.env.example
+appsettings.*.json
+*.local.json
+secrets.json
+*.pubxml
+*.pfx
+*.p12
+*.pem
+*.key
 
-# ----------------------------
-# Entity Framework Core
-# ----------------------------
-# Keep migration files in Data/Migrations/
-# Ignore local DBs and design-time files
+# User data and databases
+App_Data/
 *.db
 *.db-shm
 *.db-wal
-*.sqlite
+*.sqlite*
+*.mdf
+*.ldf
 Migrations/__EFTemp*
-*.ModelCache*
-*.ModelSnapshot.*.tmp
 
-# ----------------------------
-# Logs
-# ----------------------------
+# Bundled runtime assets are tracked explicitly.
+wwwroot/lib/
+
+# Logs, tests and temporary files
 *.log
 logs/
 LogFiles/
-
-# ----------------------------
-# Config and environment
-# ----------------------------
-appsettings.Development.json
-.env
-.env.*
-*.local.json
-secrets.json
-
-# ⚠️ IMPORTANT:
-# DO NOT ignore appsettings.json globally
-# (keep appsettings.json committed)
-# appsettings.*.json  ← removed on purpose
-
-# ----------------------------
-# Frontend dependencies
-# ----------------------------
-node_modules/
-bower_components/
-
-# ----------------------------
-# Static assets (managed by tooling)
-# ----------------------------
-wwwroot/lib/
-
-# ----------------------------
-# NuGet packages
-# ----------------------------
-packages/
-*.nupkg
-*.snupkg
-
-# ----------------------------
-# Coverage and test output
-# ----------------------------
 coverage/
 TestResults/
-*.coverage
-*.coveragexml
-
-# ----------------------------
-# Temp and backup
-# ----------------------------
+*.coverage*
 *.tmp
 *.bak
 *.swp
 *.pid
 *.seed
-
-# ----------------------------
-# OS-generated files
-# ----------------------------
 .DS_Store
 Thumbs.db
 ehthumbs.db
 desktop.ini
-
-/RazorDecipher/App_Data/uploads/
-.env
-.env.local
-*.user

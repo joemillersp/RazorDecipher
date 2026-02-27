@@ -14,7 +14,7 @@ export type IngredientListItem = {
   densityVolumeValue: number | null;
   densityVolumeUnit: string | null;
 
-  recipesCount: number; // NEW
+  recipesCount: number;
 };
 
 export type UpsertIngredientRequest = {
@@ -53,7 +53,7 @@ export type DensitySuggestRequest = {
   brand?: string | null;
   notes?: string | null;
   locale?: string;
-  defaultUnitAbbreviation?: string | null; // NEW
+  defaultUnitAbbreviation?: string | null;
 };
 
 export type DensitySuggestion = {
@@ -93,7 +93,6 @@ export type QuickCreateIngredientResponse = {
 };
 
 export function quickCreateIngredient(req: QuickCreateIngredientRequest) {
-  // Intentionally calling an endpoint that doesn't exist yet (UI-first).
   return apiPost<QuickCreateIngredientResponse>("/api/ingredients/quick", req);
 }
 

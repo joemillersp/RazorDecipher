@@ -1,32 +1,40 @@
+import { errorMessage } from "../api/errors";
 import { useEffect, useState } from "react";
-import { getMe, type MeResponse } from "../api/me";
+import { getMe } from "../api/me";
 import { NavLink } from "react-router-dom";
 
 type State =
   | { status: "loading" }
   | { status: "unauthenticated" }
-  | { status: "authenticated"; me: MeResponse }
+  | { status: "authenticated" }
   | { status: "error"; message: string };
+
+async function getSessionState(): Promise<State> {
+  try {
+    await getMe();
+    return { status: "authenticated" };
+  } catch (error) {
+    const message = errorMessage(error);
+    return message.toLowerCase().includes("unauthorized")
+      ? { status: "unauthenticated" }
+      : { status: "error", message };
+  }
+}
 
 export default function HomePage() {
   const [state, setState] = useState<State>({ status: "loading" });
 
   const loadSession = () => {
     setState({ status: "loading" });
-    getMe()
-      .then((me) => setState({ status: "authenticated", me }))
-      .catch((e) => {
-        const msg = String(e?.message ?? e);
-        if (msg.toLowerCase().includes("unauthorized")) {
-          setState({ status: "unauthenticated" });
-        } else {
-          setState({ status: "error", message: msg });
-        }
-      });
+    void getSessionState().then(setState);
   };
 
   useEffect(() => {
-    loadSession();
+    let active = true;
+    void getSessionState().then((session) => {
+      if (active) setState(session);
+    });
+    return () => { active = false; };
   }, []);
 
   if (state.status === "loading") {
@@ -101,7 +109,6 @@ export default function HomePage() {
     );
   }
 
-  // authenticated
   return (
     <div className="space-y-6">
       <div>
@@ -112,16 +119,24 @@ export default function HomePage() {
       <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
         <div className="mb-4 flex items-start justify-between gap-4">
           <div>
-            <h3 className="text-lg font-semibold">Session</h3>
-            <p className="text-sm text-slate-600">Current user context (dev view).</p>
+            <h3 className="text-lg font-semibold">Your kitchen</h3>
+            <p className="text-sm text-slate-600">Manage purchases, ingredients, and recipes.</p>
           </div>
         </div>
 
-        <pre className="overflow-auto rounded-xl bg-slate-50 p-4 text-xs text-slate-800">
-          {JSON.stringify(state.me, null, 2)}
-        </pre>
-
         <div className="mt-4 flex flex-col gap-2 sm:flex-row sm:items-center">
+          <NavLink
+            className="inline-flex items-center justify-center rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-900 transition hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-slate-400"
+            to='/purchases'
+          >
+            Purchases
+          </NavLink>
+          <NavLink
+            className="inline-flex items-center justify-center rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-900 transition hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-slate-400"
+            to='/recipes'
+          >
+            Recipes
+          </NavLink>
           <NavLink
             className="inline-flex items-center justify-center rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-900 transition hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-slate-400"
             to='/account'

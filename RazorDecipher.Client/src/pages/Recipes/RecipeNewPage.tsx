@@ -1,3 +1,4 @@
+import { errorMessage } from "../../api/errors";
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import Card from "../../components/Card";
@@ -63,12 +64,12 @@ export default function RecipeNewPage() {
             setError("");
             try {
               const res = await createRecipe(form);
-              // your backend returns { id } or { Id } — handle both
-              const newId = (res as any)?.id ?? (res as any)?.Id;
+              // Accept either JSON property casing.
+              const newId = res?.id ?? res?.Id;
               if (!newId) throw new Error("Create recipe did not return an id.");
               nav(`/recipes/${newId}`);
-            } catch (e: any) {
-              setError(String(e?.message ?? e));
+            } catch (e) {
+              setError(errorMessage(e));
             }
           }}
         >

@@ -1,3 +1,4 @@
+import { errorMessage } from "../api/errors";
 import { useState } from "react";
 import Card from "../components/Card";
 import Button from "../components/Button";
@@ -42,8 +43,8 @@ export default function LoginPage() {
       }
 
       setError(res.message || "Invalid login attempt.");
-    } catch (e: any) {
-      setError(String(e?.message ?? e));
+    } catch (e) {
+      setError(errorMessage(e));
     } finally {
       setBusy(false);
     }

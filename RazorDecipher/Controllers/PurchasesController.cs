@@ -74,10 +74,7 @@ public class PurchasesController : ControllerBase
         return NoContent();
     }
 
-    // ----------------------------
-    // NEW: Upload + Parse
     // POST /api/purchases/upload (multipart/form-data)
-    // ----------------------------
     [HttpPost("upload")]
     [RequestSizeLimit(15_000_000)] // 15MB
     public async Task<ActionResult<PurchaseUploadParseResponse>> UploadAndParse([FromForm] PurchaseUploadRequest req)
@@ -95,7 +92,6 @@ public class PurchasesController : ControllerBase
         if (string.IsNullOrWhiteSpace(ct))
             ct = "application/octet-stream";
 
-        // Liberal accept list (store anything reasonable, but parse only images for now)
         var allowed = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
         {
             "application/pdf",
@@ -109,7 +105,7 @@ public class PurchasesController : ControllerBase
         if (!allowed.Contains(ct))
             return BadRequest($"Unsupported content type: {ct}");
 
-        // Save file to disk (dev MVP). storageKey is relative.
+        // Keep uploaded receipts outside the public web root.
         var uploadsRoot = Path.Combine(_env.ContentRootPath, "App_Data", "uploads");
         Directory.CreateDirectory(uploadsRoot);
 
@@ -150,17 +146,15 @@ public class PurchasesController : ControllerBase
                 draft
             ));
         }
-        catch (Exception ex)
+        catch (Exception)
         {
-            await _store.MarkUploadFailedAsync(User, upload.Id, ex.Message);
-            return BadRequest(ex.Message);
+            const string message = "Unable to parse the receipt. Please try again.";
+            await _store.MarkUploadFailedAsync(User, upload.Id, message);
+            return BadRequest(message);
         }
     }
 
-    // ----------------------------
-    // NEW: Confirm parsed draft into real Purchase + Lines
     // POST /api/purchases/confirm
-    // ----------------------------
     [HttpPost("confirm")]
     public async Task<ActionResult<PurchaseConfirmResponse>> Confirm([FromBody] PurchaseConfirmRequest req)
     {

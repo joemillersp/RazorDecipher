@@ -1,18 +1,6 @@
-import { createContext, useContext, useEffect, useState } from "react";
-import { me, logout as apiLogout, type MeResponse } from "../api/account";
-
-type AuthState =
-  | { status: "loading" }
-  | { status: "anon" }
-  | { status: "authed"; me: MeResponse };
-
-type AuthCtx = {
-  auth: AuthState;
-  refresh: () => Promise<void>;
-  logout: () => Promise<void>;
-};
-
-const Ctx = createContext<AuthCtx | null>(null);
+import { useEffect, useState } from "react";
+import { me, logout as apiLogout } from "../api/account";
+import { AuthContext, type AuthState } from "./useAuth";
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [auth, setAuth] = useState<AuthState>({ status: "loading" });
@@ -33,14 +21,16 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }
 
   useEffect(() => {
-    refresh();
+    let active = true;
+    me()
+      .then((r) => {
+        if (active) setAuth(r.isAuthenticated ? { status: "authed", me: r } : { status: "anon" });
+      })
+      .catch(() => {
+        if (active) setAuth({ status: "anon" });
+      });
+    return () => { active = false; };
   }, []);
 
-  return <Ctx.Provider value={{ auth, refresh, logout }}>{children}</Ctx.Provider>;
-}
-
-export function useAuth() {
-  const v = useContext(Ctx);
-  if (!v) throw new Error("useAuth must be used within AuthProvider");
-  return v;
+  return <AuthContext.Provider value={{ auth, refresh, logout }}>{children}</AuthContext.Provider>;
 }

@@ -1,7 +1,7 @@
 import { apiGet, apiPost, apiPut, apiDelete } from "./http";
 
 // --------------------
-// Existing DTOs
+// Purchase DTOs
 // --------------------
 
 export type PurchaseListItem = {
@@ -67,7 +67,7 @@ export type UpdatePurchaseLineRequest = {
 };
 
 // --------------------
-// NEW: Receipt upload + parse DTOs (match backend)
+// Receipt upload DTOs
 // --------------------
 
 export type PurchaseParseLineDraft = {
@@ -136,8 +136,8 @@ export function getPurchases() {
 }
 
 export async function createPurchase(req: CreatePurchaseRequest) {
-  // Your controller returns `new { Id = id }`. Depending on JSON settings, it may serialize as { id } or { Id }.
-  const res = await apiPost<any>("/api/purchases", req);
+  // Accept either JSON property casing.
+  const res = await apiPost<{ id?: string; Id?: string }>("/api/purchases", req);
   const id = res?.id ?? res?.Id;
   return { id } as { id: string };
 }
@@ -159,7 +159,7 @@ export function deletePurchase(id: string) {
 // --------------------
 
 export async function addPurchaseLine(purchaseId: string, req: AddPurchaseLineRequest) {
-  const res = await apiPost<any>(`/api/purchases/${purchaseId}/lines`, req);
+  const res = await apiPost<{ id?: string; Id?: string }>(`/api/purchases/${purchaseId}/lines`, req);
   const id = res?.id ?? res?.Id;
   return { id } as { id: string };
 }
@@ -173,7 +173,7 @@ export function deletePurchaseLine(purchaseId: string, lineId: string) {
 }
 
 // --------------------
-// NEW: Upload + Confirm endpoints
+// Upload and confirm endpoints
 // --------------------
 
 export async function uploadPurchaseReceipt(file: File, locale: string | null = "US") {
@@ -194,7 +194,6 @@ export async function uploadPurchaseReceipt(file: File, locale: string | null = 
   const text = await res.text();
 
   if (!res.ok) {
-    // backend returns BadRequest(ex.Message) as plain text
     throw new Error(text || `Upload failed (${res.status})`);
   }
 
@@ -217,7 +216,7 @@ export type PagedResult<T> = {
 };
 
 // --------------------
-// NEW: paged purchases
+// Paged purchases
 // --------------------
 export async function getPurchasesPaged(params?: {
   q?: string | null;

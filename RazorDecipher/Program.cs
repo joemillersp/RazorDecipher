@@ -7,7 +7,6 @@ using RazorDecipher.Stores;
 
 var builder = WebApplication.CreateBuilder(args);
 
-// Add services to the container.
 var connectionString = builder.Configuration.GetConnectionString("DefaultConnection")
     ?? throw new InvalidOperationException("Connection string 'DefaultConnection' not found.");
 
@@ -19,9 +18,6 @@ builder.Services.AddDatabaseDeveloperPageExceptionFilter();
 builder.Services.AddDefaultIdentity<ApplicationUser>(options => options.SignIn.RequireConfirmedAccount = true)
     .AddEntityFrameworkStores<ApplicationDbContext>();
 
-
-
-// ? For /api/* return 401/403 instead of redirecting to /Identity/Account/Login
 builder.Services.ConfigureApplicationCookie(options =>
 {
     options.Events = new CookieAuthenticationEvents
@@ -51,31 +47,25 @@ builder.Services.ConfigureApplicationCookie(options =>
 
 builder.Services.AddRazorPages();
 
-// ? Add API controllers (so Swagger has something to describe besides Razor Pages)
 builder.Services.AddControllers();
 
-// Services
 builder.Services.AddHttpClient<IDensitySuggestionService, OpenAiDensitySuggestionService>();
 builder.Services.AddHttpClient<IReceiptParseService, OpenAiReceiptParseService>();
 
-//Stores
 builder.Services.AddScoped<IngredientStore>();
 builder.Services.AddScoped<RecipeStore>();
 builder.Services.AddScoped<PurchaseStore>();
-builder.Services.AddSingleton<UnitStore>(); // Singleton is fine because it’s static data.
+builder.Services.AddSingleton<UnitStore>();
 
-// ? Swagger services
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen();
 
 var app = builder.Build();
 
-// Configure the HTTP request pipeline.
 if (app.Environment.IsDevelopment())
 {
     app.UseMigrationsEndPoint();
 
-    // ? Swagger on launch (Dev only)
     app.UseSwagger();
     app.UseSwaggerUI();
 }
@@ -90,11 +80,9 @@ app.UseStaticFiles();
 
 app.UseRouting();
 
-// ? Identity auth pipeline (order matters)
 app.UseAuthentication();
 app.UseAuthorization();
 
-// ? Map API + Razor Pages
 app.MapControllers();
 app.MapRazorPages();
 

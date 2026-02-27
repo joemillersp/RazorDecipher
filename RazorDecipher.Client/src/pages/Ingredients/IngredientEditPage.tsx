@@ -1,3 +1,4 @@
+import { errorMessage } from "../../api/errors";
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 
@@ -101,8 +102,8 @@ export default function IngredientEditPage() {
     setUnitsError("");
     try {
       setUnits(await getUnits());
-    } catch (e: any) {
-      setUnitsError(String(e?.message ?? e));
+    } catch (e) {
+      setUnitsError(errorMessage(e));
     }
   }
 
@@ -125,8 +126,8 @@ export default function IngredientEditPage() {
         densityVolumeValue: 1,
         densityVolumeUnit: found.densityVolumeUnit,
       });
-    } catch (e: any) {
-      setError(String(e?.message ?? e));
+    } catch (e) {
+      setError(errorMessage(e));
     }
   }
 
@@ -188,8 +189,8 @@ export default function IngredientEditPage() {
               await updateIngredient(ingredientId, sanitizeUpsert(form));
               await loadIngredient();
               nav("/ingredients");
-            } catch (e: any) {
-              setError(String(e?.message ?? e));
+            } catch (e) {
+              setError(errorMessage(e));
             } finally {
               setBusy(false);
             }

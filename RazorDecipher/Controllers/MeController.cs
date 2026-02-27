@@ -1,24 +1,24 @@
-﻿using Microsoft.AspNetCore.Authorization;
+using System.Security.Claims;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 namespace RazorDecipher.Controllers;
 
 [ApiController]
 [Route("api/[controller]")]
-public class HelloController : ControllerBase
+[Authorize]
+public class MeController : ControllerBase
 {
-    // Public endpoint
     [HttpGet]
     public IActionResult Get()
-        => Ok(new { message = "Hello (public)", utc = DateTime.UtcNow });
+    {
+        var userId = User.FindFirstValue(ClaimTypes.NameIdentifier);
+        var email = User.FindFirstValue(ClaimTypes.Email) ?? User.Identity?.Name;
 
-    // 🔒 Protected endpoint
-    [Authorize]
-    [HttpGet("secure")]
-    public IActionResult Secure()
-        => Ok(new
+        return Ok(new
         {
-            message = "Hello (authenticated)",
-            user = User.Identity?.Name
+            userId,
+            email,
         });
+    }
 }

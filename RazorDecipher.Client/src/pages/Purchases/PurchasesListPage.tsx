@@ -1,3 +1,4 @@
+import { errorMessage } from "../../api/errors";
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 
@@ -121,8 +122,8 @@ export default function PurchasesListPage() {
         dir: opts?.dir ?? dir,
       });
       setPaged(res);
-    } catch (e: any) {
-      setError(String(e?.message ?? e));
+    } catch (e) {
+      setError(errorMessage(e));
     } finally {
       setListBusy(false);
     }
@@ -175,8 +176,8 @@ export default function PurchasesListPage() {
               setCreateHeader(emptyHeaderForm());
               await loadList({ page: 1 }); // refresh list
               if (res?.id) nav(`/purchases/${res.id}`);
-            } catch (e: any) {
-              setError(String(e?.message ?? e));
+            } catch (e) {
+              setError(errorMessage(e));
             }
           }}
         >
@@ -368,8 +369,8 @@ export default function PurchasesListPage() {
                                 try {
                                   await deletePurchase(p.id);
                                   await loadList(); // reload page (keeps paging correct)
-                                } catch (e: any) {
-                                  setError(String(e?.message ?? e));
+                                } catch (e) {
+                                  setError(errorMessage(e));
                                 }
                               }}
                             >

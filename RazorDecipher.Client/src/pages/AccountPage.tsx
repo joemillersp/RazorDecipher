@@ -1,6 +1,6 @@
 import Card from "../components/Card";
 import Button from "../components/Button";
-import { useAuth } from "../auth/AuthContext";
+import { useAuth } from "../auth/useAuth";
 
 export default function AccountPage() {
   const { auth, refresh, logout } = useAuth();
@@ -62,36 +62,12 @@ export default function AccountPage() {
           </div>
 
           <div className="flex flex-col gap-1 md:flex-row md:items-center md:justify-between">
-            <div className="text-slate-600">User ID</div>
-            <div className="font-mono text-xs text-slate-900 break-all">
-              {me.userId ?? "—"}
-            </div>
-          </div>
-
-          <div className="flex flex-col gap-1 md:flex-row md:items-center md:justify-between">
             <div className="text-slate-600">Session</div>
             <div className="font-medium text-slate-900">Authenticated</div>
           </div>
         </div>
       </Card>
 
-      <Card title="Security (next)">
-        <div className="space-y-3 text-sm text-slate-600">
-          <div>
-            We can add React versions of:
-            <ul className="list-disc pl-5 mt-1 space-y-1">
-              <li>Change password</li>
-              <li>Forgot password</li>
-              <li>Email confirmation + resend</li>
-              <li>Two-factor (TOTP) setup / disable</li>
-            </ul>
-          </div>
-
-          <div className="text-xs text-slate-500">
-            Note: these will call your own Identity-backed endpoints (same cookie auth).
-          </div>
-        </div>
-      </Card>
     </div>
   );
 }

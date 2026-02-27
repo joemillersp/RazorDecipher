@@ -1,6 +1,5 @@
 ﻿namespace RazorDecipher.DTOs;
 
-// What we return to the UI after parse
 public record PurchaseParseDraft(
     string? VendorName,
     DateTime? PurchasedAtUtc,
@@ -33,7 +32,7 @@ public record PurchaseUploadParseResponse(
 public record PurchaseConfirmLine(
     string Description,
     Guid? IngredientId,
-    QuickCreateIngredientRequest? CreateIngredient, // reuse your existing DTO
+    QuickCreateIngredientRequest? CreateIngredient,
     decimal Quantity,
     string Unit,
     decimal LineTotal,

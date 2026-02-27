@@ -1,3 +1,4 @@
+import { errorMessage } from "../../api/errors";
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 
@@ -116,8 +117,8 @@ export default function PurchaseUploadPage() {
     setUnitsError("");
     try {
       setUnits(await getUnits());
-    } catch (e: any) {
-      setUnitsError(String(e?.message ?? e));
+    } catch (e) {
+      setUnitsError(errorMessage(e));
     }
   }
 
@@ -125,8 +126,8 @@ export default function PurchaseUploadPage() {
     setIngredientsError("");
     try {
       setIngredients(await getIngredients());
-    } catch (e: any) {
-      setIngredientsError(String(e?.message ?? e));
+    } catch (e) {
+      setIngredientsError(errorMessage(e));
     }
   }
 
@@ -181,8 +182,8 @@ export default function PurchaseUploadPage() {
       const res = await uploadPurchaseReceipt(uploadFile, uploadLocale || "US");
       setParsed(res);
       buildParsedUiState(res.draft);
-    } catch (e: any) {
-      setError(String(e?.message ?? e));
+    } catch (e) {
+      setError(errorMessage(e));
     } finally {
       setUploadBusy(false);
     }
@@ -242,8 +243,8 @@ export default function PurchaseUploadPage() {
 
       const res = await confirmPurchase(req);
       nav(`/purchases/${res.purchaseId}`);
-    } catch (e: any) {
-      setError(String(e?.message ?? e));
+    } catch (e) {
+      setError(errorMessage(e));
     }
   }
 

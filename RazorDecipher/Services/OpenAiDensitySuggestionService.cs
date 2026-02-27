@@ -1,4 +1,3 @@
-﻿using System.Net;
 using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
@@ -36,8 +35,6 @@ public sealed class OpenAiDensitySuggestionService : IDensitySuggestionService
         _apiKey = Environment.GetEnvironmentVariable("OPENAI_API_KEY")
                  ?? throw new InvalidOperationException("OPENAI_API_KEY is not set.");
 
-        // IMPORTANT: json_schema structured outputs are supported starting with GPT-4o family models.
-        // Use gpt-4o-mini by default to avoid "unsupported" errors. :contentReference[oaicite:2]{index=2}
         _model = config["OpenAI:Model"] ?? "gpt-4o-mini";
     }
 
@@ -68,7 +65,6 @@ public sealed class OpenAiDensitySuggestionService : IDensitySuggestionService
 
         var (instructions, userText, schemaObject) = BuildPromptAndSchema(req);
 
-        // 1) Try strict structured outputs (json_schema)
         var jsonSchemaPayload = BuildJsonSchemaPayload(_model, instructions, userText, schemaObject);
 
         var jsonText = await SendAndExtractOutputTextAsync(jsonSchemaPayload, ct);
@@ -84,7 +80,6 @@ public sealed class OpenAiDensitySuggestionService : IDensitySuggestionService
         {
             model,
             instructions,
-            // Input can be string OR array. We use array with simple string content. :contentReference[oaicite:3]{index=3}
             input = new object[]
             {
                 new { role = "user", content = userText }
@@ -111,18 +106,13 @@ public sealed class OpenAiDensitySuggestionService : IDensitySuggestionService
         msg.Content = new StringContent(JsonSerializer.Serialize(payload, Json), Encoding.UTF8, "application/json");
 
         using var res = await _http.SendAsync(msg, ct);
-        var body = await res.Content.ReadAsStringAsync(ct);
-
         if (!res.IsSuccessStatusCode)
         {
-            _log.LogError("OpenAI error {Status}: {Body}", (int)res.StatusCode, body);
-
-            if (res.StatusCode == HttpStatusCode.BadRequest)
-                throw new OpenAiBadRequest(body);
-
-            throw new InvalidOperationException($"OpenAI error {(int)res.StatusCode}: {body}");
+            _log.LogError("OpenAI request failed with status {Status}.", (int)res.StatusCode);
+            throw new InvalidOperationException($"OpenAI request failed with status {(int)res.StatusCode}.");
         }
 
+        var body = await res.Content.ReadAsStringAsync(ct);
         using var doc = JsonDocument.Parse(body);
         return ExtractOutputText(doc) ?? throw new InvalidOperationException("OpenAI returned no output text.");
     }
@@ -251,12 +241,4 @@ public sealed class OpenAiDensitySuggestionService : IDensitySuggestionService
         return (instructions, userText, schema);
     }
 
-    // ---------- local exception type ----------
-
-    private sealed class OpenAiBadRequest : Exception
-    {
-        public string RawBody { get; }
-        public OpenAiBadRequest(string rawBody) : base($"OpenAI 400 Bad Request: {rawBody}")
-            => RawBody = rawBody;
-    }
 }

@@ -1,3 +1,4 @@
+import { errorMessage } from "../../api/errors";
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { getRecipes, type RecipeListItem } from "../../api/recipes";
@@ -12,17 +13,16 @@ export default function RecipesListPage() {
   const [error, setError] = useState<string>("");
   const [q, setQ] = useState("");
 
-  async function load() {
-    setError("");
-    try {
-      setRecipes(await getRecipes());
-    } catch (e: any) {
-      setError(String(e?.message ?? e));
-    }
-  }
-
   useEffect(() => {
-    load();
+    let active = true;
+    getRecipes()
+      .then((items) => {
+        if (active) setRecipes(items);
+      })
+      .catch((error: unknown) => {
+        if (active) setError(errorMessage(error));
+      });
+    return () => { active = false; };
   }, []);
 
   const filtered = useMemo(() => {

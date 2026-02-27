@@ -33,7 +33,7 @@ export function getRecipe(id: string) {
 }
 
 export function createRecipe(req: CreateRecipeRequest) {
-  return apiPost("/api/recipes", req);
+  return apiPost<{ id?: string; Id?: string }>("/api/recipes", req);
 }
 
 export function updateRecipe(id: string, req: UpdateRecipeRequest) {
@@ -41,7 +41,7 @@ export function updateRecipe(id: string, req: UpdateRecipeRequest) {
 }
 
 // =========================
-// Recipe Ingredients (NEW)
+// Recipe ingredients
 // =========================
 
 export type RecipeIngredientListItem = {
@@ -95,7 +95,7 @@ export function reorderRecipeIngredients(recipeId: string, req: ReorderRecipeIng
 }
 
 // =========================
-// Recipe Steps (NEW)
+// Recipe steps
 // =========================
 
 export type RecipeStepListItem = {

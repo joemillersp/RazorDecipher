@@ -1,3 +1,4 @@
+import { errorMessage } from "../../api/errors";
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 
@@ -130,8 +131,8 @@ export default function PurchaseDetailPage() {
       setEditingLineId(null);
       setEditLineForm(emptyLineForm());
       setLineForm((prev) => ({ ...emptyLineForm(), unit: prev.unit || "g" }));
-    } catch (e: any) {
-      setError(String(e?.message ?? e));
+    } catch (e) {
+      setError(errorMessage(e));
     }
   }
 
@@ -139,8 +140,8 @@ export default function PurchaseDetailPage() {
     setUnitsError("");
     try {
       setUnits(await getUnits());
-    } catch (e: any) {
-      setUnitsError(String(e?.message ?? e));
+    } catch (e) {
+      setUnitsError(errorMessage(e));
     }
   }
 
@@ -148,8 +149,8 @@ export default function PurchaseDetailPage() {
     setIngredientsError("");
     try {
       setIngredients(await getIngredients());
-    } catch (e: any) {
-      setIngredientsError(String(e?.message ?? e));
+    } catch (e) {
+      setIngredientsError(errorMessage(e));
     }
   }
 
@@ -209,8 +210,8 @@ export default function PurchaseDetailPage() {
               try {
                 await deletePurchase(id);
                 nav("/purchases");
-              } catch (e: any) {
-                setError(String(e?.message ?? e));
+              } catch (e) {
+                setError(errorMessage(e));
               }
             }}
           >
@@ -269,8 +270,8 @@ export default function PurchaseDetailPage() {
                           try {
                             await updatePurchase(id, sanitizeUpdatePurchase(editHeader));
                             await loadPurchaseDetail();
-                          } catch (e: any) {
-                            setError(String(e?.message ?? e));
+                          } catch (e) {
+                            setError(errorMessage(e));
                           } finally {
                             setEditingHeader(false);
                           }
@@ -349,8 +350,8 @@ export default function PurchaseDetailPage() {
                     await addPurchaseLine(id, sanitizeAddLine(lineForm));
                     setLineForm((prev) => ({ ...emptyLineForm(), unit: prev.unit || "g" }));
                     await loadPurchaseDetail();
-                  } catch (e: any) {
-                    setError(String(e?.message ?? e));
+                  } catch (e) {
+                    setError(errorMessage(e));
                   }
                 }}
               >
@@ -482,8 +483,8 @@ export default function PurchaseDetailPage() {
                                 }
                                 await deletePurchaseLine(id, l.id);
                                 await loadPurchaseDetail();
-                              } catch (e: any) {
-                                setError(String(e?.message ?? e));
+                              } catch (e) {
+                                setError(errorMessage(e));
                               }
                             }}
                           >
@@ -516,8 +517,8 @@ export default function PurchaseDetailPage() {
                               setEditingLineId(null);
                               setEditLineForm(emptyLineForm());
                               await loadPurchaseDetail();
-                            } catch (e: any) {
-                              setError(String(e?.message ?? e));
+                            } catch (e) {
+                              setError(errorMessage(e));
                             }
                           }}
                         >

@@ -1,15 +1,13 @@
 # RazorDecipher
 
-A recipe-costing application that connects ingredient purchases to the recipes that use them. A purchase records what a cook paid. Recipes can use a different unit, including a volume measure for an ingredient bought by weight.
-
-## Implementation
-
-- The [unit model](RazorDecipher/Common/Units) distinguishes mass, volume and count. Density is ingredient-specific.
-- The [purchase store](RazorDecipher/Stores/PurchaseStore.cs) and [recipe store](RazorDecipher/Stores/RecipeStore.cs) handle persistence through Entity Framework Core.
-- The React client supports receipt uploads and purchase review. The [parser](RazorDecipher/Services/OpenAiReceiptParseService.cs) uses OpenAI. Use synthetic receipts when demonstrating this feature. Sample customer documents are intentionally excluded.
+A recipe-costing project built with ASP.NET Core, React and SQL Server. It manages recipes, ingredients and purchases, with OpenAI receipt parsing and ingredient density suggestions. Recipe totals and cost per serving are not implemented yet.
 
 ## Development
 
-Use .NET 8, SQL Server or LocalDB, and Node.js. Configure `ConnectionStrings__DefaultConnection` for a development database. Apply the migrations with `dotnet ef database update --project RazorDecipher` using the EF Core 8 CLI. The AI services use the server-side `OPENAI_API_KEY` environment variable.
+Use .NET 8, SQL Server or LocalDB, Node.js 22.12+ and the EF Core 8 CLI. The default database is LocalDB; set `ConnectionStrings__DefaultConnection` to use another development database. Set `OPENAI_API_KEY` in the server environment to enable the AI features. Keep credentials out of committed files.
 
-Start the API with `dotnet run --project RazorDecipher --launch-profile https`. In `RazorDecipher.Client`, run `npm ci` followed by `npm run dev`. Vite proxies API and Identity requests to the local backend on port 7287.
+Run `dotnet ef database update --project RazorDecipher`, then `dotnet run --project RazorDecipher --launch-profile https`. In `RazorDecipher.Client`, run `npm ci` and `npm run dev`. Vite proxies API and Identity requests to the backend on port 7287.
+
+Register through the login page. Development shows an account-confirmation link; deployment requires an email sender. Uploaded receipts are stored locally outside the web root and sent to OpenAI for parsing. Use synthetic receipts for demos.
+
+Check changes with `dotnet build`, `npm run build` and `npm run lint` (run npm commands in `RazorDecipher.Client`).

@@ -1,6 +1,5 @@
 import { Link, Outlet, useLocation } from "react-router-dom";
-import { useAuth } from "../auth/AuthContext";
-import whiteBirchLogo from "../assets/white-birch-logo.png";
+import { useAuth } from "../auth/useAuth";
 
 function isPathActive(pathname: string, to: string) {
   // exact for home
@@ -81,18 +80,8 @@ export default function Layout() {
       </div>
 
       <footer className="border-t border-slate-200 bg-white">
-        <div className="mx-auto w-full max-w-5xl px-8 py-8 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between text-sm text-slate-500">
+        <div className="mx-auto w-full max-w-5xl px-8 py-8 text-sm text-slate-500">
           <div>© {new Date().getFullYear()} RazorDecipher</div>
-
-          <a
-            href="https://www.whitebirchhq.com/"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="inline-flex items-center gap-2 text-slate-600 hover:text-slate-900 transition"
-          >
-            <img src={whiteBirchLogo} alt="White Birch Ventures" className="h-12 w-auto opacity-80" />
-            <span className="font-medium">Powered by White Birch Ventures</span>
-          </a>
         </div>
       </footer>
     </div>

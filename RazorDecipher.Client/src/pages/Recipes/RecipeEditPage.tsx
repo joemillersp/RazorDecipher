@@ -1,3 +1,4 @@
+import { errorMessage } from "../../api/errors";
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 
@@ -145,8 +146,8 @@ export default function RecipeEditPage() {
       setForm((prev) => ({ ...prev, yieldUnit: prev.yieldUnit || "portion" }));
       setAddRiForm((prev) => ({ ...prev, unit: prev.unit || "g" }));
       setQcForm((prev) => ({ ...prev, defaultUnit: prev.defaultUnit || "g" }));
-    } catch (e: any) {
-      setUnitsError(String(e?.message ?? e));
+    } catch (e) {
+      setUnitsError(errorMessage(e));
     }
   }
 
@@ -160,8 +161,8 @@ export default function RecipeEditPage() {
         yieldQty: r.yieldQty,
         yieldUnit: r.yieldUnit,
       });
-    } catch (e: any) {
-      setError(String(e?.message ?? e));
+    } catch (e) {
+      setError(errorMessage(e));
     }
   }
 
@@ -179,8 +180,8 @@ export default function RecipeEditPage() {
     try {
       const data = await getRecipeIngredients(recipeId);
       setRi(data);
-    } catch (e: any) {
-      setRiError(String(e?.message ?? e));
+    } catch (e) {
+      setRiError(errorMessage(e));
     }
   }
 
@@ -189,8 +190,8 @@ export default function RecipeEditPage() {
     try {
       const s = await getRecipeSteps(recipeId);
       setSteps(s);
-    } catch (e: any) {
-      setStepsError(String(e?.message ?? e));
+    } catch (e) {
+      setStepsError(errorMessage(e));
     }
   }
 
@@ -221,8 +222,8 @@ export default function RecipeEditPage() {
         orderedIds: next.map((x) => x.id),
       });
       await loadRecipeIngredients();
-    } catch (e: any) {
-      setRiError(String(e?.message ?? e));
+    } catch (e) {
+      setRiError(errorMessage(e));
       await loadRecipeIngredients();
     } finally {
       setRiBusy(false);
@@ -259,8 +260,8 @@ export default function RecipeEditPage() {
     try {
       await reorderRecipeSteps(recipeId, { orderedIds: next.map((x) => x.id) });
       await loadSteps();
-    } catch (e: any) {
-      setStepsError(String(e?.message ?? e));
+    } catch (e) {
+      setStepsError(errorMessage(e));
       await loadSteps();
     } finally {
       setStepReordering(false);
@@ -385,8 +386,8 @@ export default function RecipeEditPage() {
                 await updateRecipe(recipeId, form);
                 await loadRecipe();
                 setIsEditingHeader(false);
-              } catch (e: any) {
-                setError(String(e?.message ?? e));
+              } catch (e) {
+                setError(errorMessage(e));
               }
             }}
           >
@@ -593,8 +594,8 @@ export default function RecipeEditPage() {
                                 sortOrder: row.sortOrder,
                               });
                               await loadRecipeIngredients();
-                            } catch (e: any) {
-                              setRiError(String(e?.message ?? e));
+                            } catch (e) {
+                              setRiError(errorMessage(e));
                             }
                           }}
                         >
@@ -609,8 +610,8 @@ export default function RecipeEditPage() {
                             try {
                               await deleteRecipeIngredient(recipeId, row.id);
                               setRi((prev) => prev.filter((x) => x.id !== row.id));
-                            } catch (e: any) {
-                              setRiError(String(e?.message ?? e));
+                            } catch (e) {
+                              setRiError(errorMessage(e));
                             }
                           }}
                         >
@@ -674,12 +675,6 @@ export default function RecipeEditPage() {
                 </div>
               )}
 
-              {/* IMPORTANT:
-                  - This form is a 4-col grid on desktop.
-                  - The ingredient search takes 2 cols so we have room to show a small "selected" pill
-                    WITHOUT changing row height (so buttons don't jump).
-                  - The quick-create panel is OUTSIDE the Ingredient field and spans md:col-span-4 (full width).
-              */}
               <form
                 className="grid grid-cols-1 gap-3 md:grid-cols-4"
                 onSubmit={async (e) => {
@@ -692,8 +687,8 @@ export default function RecipeEditPage() {
                     setAddRiForm((prev) => ({ ...prev, qty: 1, ingredientId: "" }));
                     setShowAddIngredient(false);
                     resetAddIngredientUI();
-                  } catch (e: any) {
-                    setRiError(String(e?.message ?? e));
+                  } catch (e) {
+                    setRiError(errorMessage(e));
                   }
                 }}
               >
@@ -1127,8 +1122,8 @@ export default function RecipeEditPage() {
                                   setEditingStepId(null);
                                   setEditStepText("");
                                   await loadSteps();
-                                } catch (e: any) {
-                                  setStepsError(String(e?.message ?? e));
+                                } catch (e) {
+                                  setStepsError(errorMessage(e));
                                 } finally {
                                   setStepBusy(false);
                                 }
@@ -1163,8 +1158,8 @@ export default function RecipeEditPage() {
                               await deleteRecipeStep(recipeId, s.id);
                               setSteps((prev) => prev.filter((x) => x.id !== s.id));
                               await loadSteps();
-                            } catch (e: any) {
-                              setStepsError(String(e?.message ?? e));
+                            } catch (e) {
+                              setStepsError(errorMessage(e));
                             } finally {
                               setStepBusy(false);
                             }
@@ -1228,8 +1223,8 @@ export default function RecipeEditPage() {
                     setNewStepText("");
                     await loadSteps();
                     setShowAddStep(false);
-                  } catch (e: any) {
-                    setStepsError(String(e?.message ?? e));
+                  } catch (e) {
+                    setStepsError(errorMessage(e));
                   } finally {
                     setStepBusy(false);
                   }

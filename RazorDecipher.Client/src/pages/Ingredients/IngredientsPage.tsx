@@ -1,3 +1,4 @@
+import { errorMessage } from "../../api/errors";
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 
@@ -149,8 +150,8 @@ export default function IngredientsPage() {
         dir: opts?.dir ?? dir,
       });
       setPaged(res);
-    } catch (e: any) {
-      setError(String(e?.message ?? e));
+    } catch (e) {
+      setError(errorMessage(e));
     } finally {
       setListBusy(false);
     }
@@ -164,8 +165,8 @@ export default function IngredientsPage() {
 
       // Ensure defaultUnit isn't blank
       setForm((prev) => ({ ...prev, defaultUnit: prev.defaultUnit || "g" }));
-    } catch (e: any) {
-      setUnitsError(String(e?.message ?? e));
+    } catch (e) {
+      setUnitsError(errorMessage(e));
     }
   }
 
@@ -241,8 +242,8 @@ export default function IngredientsPage() {
         note: s.note ?? null,
         confidence: s.confidence ?? null,
       });
-    } catch (e: any) {
-      setError(String(e?.message ?? e));
+    } catch (e) {
+      setError(errorMessage(e));
     } finally {
       setSuggestBusy(false);
     }
@@ -281,8 +282,8 @@ export default function IngredientsPage() {
               setForm((prev) => ({ ...emptyIngredient, defaultUnit: prev.defaultUnit }));
               resetCreateSuggest();
               await loadList({ page: 1 }); // refresh list
-            } catch (e: any) {
-              setError(String(e?.message ?? e));
+            } catch (e) {
+              setError(errorMessage(e));
             }
           }}
         >
@@ -357,7 +358,7 @@ export default function IngredientsPage() {
             )}
           </div>
 
-          {/* Density block, but visually tighter + less verbose */}
+          {/* Density */}
           <div className="rounded-xl border border-slate-200 p-4 space-y-3">
             <div className="flex items-center justify-between gap-3">
               <div>
@@ -589,8 +590,8 @@ export default function IngredientsPage() {
                                 try {
                                   await deleteIngredient(i.id);
                                   await loadList(); // reload page (keeps paging correct)
-                                } catch (e: any) {
-                                  setError(String(e?.message ?? e));
+                                } catch (e) {
+                                  setError(errorMessage(e));
                                 }
                               }}
                             >

@@ -1,14 +1,15 @@
 ﻿@page
 @model IndexModel
+@inject IWebHostEnvironment Environment
 @{
-    ViewData["Title"] = "Home page";
+    ViewData["Title"] = "Home";
 }
 
 <div class="text-center">
-    <h1 class="display-4">
-        <a href="https://localhost:7287/swagger">Swagger Link!</a>
-    </h1>
-    <h1 class="display-4">
-        <a href="http://localhost:5173/">React Home Link!</a>
-    </h1>
+    <h1 class="display-4">RazorDecipher</h1>
+    <p>Recipe, ingredient and purchase management.</p>
+    @if (Environment.IsDevelopment())
+    {
+        <p><a href="/swagger">API documentation</a> · <a href="http://localhost:5173/">Open the React client</a></p>
+    }
 </div>

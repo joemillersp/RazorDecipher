@@ -1,4 +1,3 @@
-﻿using System.Net;
 using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
@@ -7,7 +6,6 @@ using RazorDecipher.DTOs;
 
 namespace RazorDecipher.Services;
 
-// Optional but recommended so you can register like AddHttpClient<IReceiptParseService, OpenAiReceiptParseService>()
 public interface IReceiptParseService
 {
     Task<PurchaseParseDraft> ParseAsync(
@@ -39,7 +37,6 @@ public sealed class OpenAiReceiptParseService : IReceiptParseService
         _apiKey = Environment.GetEnvironmentVariable("OPENAI_API_KEY")
                  ?? throw new InvalidOperationException("OPENAI_API_KEY is not set.");
 
-        // Keep consistent with your density service default.
         _model = config["OpenAI:Model"] ?? "gpt-4o-mini";
     }
 
@@ -126,7 +123,6 @@ Extract merchant/vendor, date/time, totals (if visible), and line items.
                     image_url = $"data:{contentType};base64,{b64}",
                 };
 
-        // Match your density-service payload style: instructions + input + text.format
         var payload = new
         {
             model = _model,
@@ -181,16 +177,12 @@ Extract merchant/vendor, date/time, totals (if visible), and line items.
         msg.Content = new StringContent(JsonSerializer.Serialize(payload, Json), Encoding.UTF8, "application/json");
 
         using var res = await _http.SendAsync(msg, ct);
-        var body = await res.Content.ReadAsStringAsync(ct);
-
         if (!res.IsSuccessStatusCode)
         {
-            if (res.StatusCode == HttpStatusCode.BadRequest)
-                throw new InvalidOperationException($"OpenAI 400 Bad Request: {body}");
-
-            throw new InvalidOperationException($"OpenAI error {(int)res.StatusCode}: {body}");
+            throw new InvalidOperationException($"OpenAI request failed with status {(int)res.StatusCode}.");
         }
 
+        var body = await res.Content.ReadAsStringAsync(ct);
         using var doc = JsonDocument.Parse(body);
         return ExtractOutputText(doc) ?? throw new InvalidOperationException("OpenAI returned no output text.");
     }
