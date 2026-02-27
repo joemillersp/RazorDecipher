@@ -107,3 +107,8 @@ TestResults/
 Thumbs.db
 ehthumbs.db
 desktop.ini
+
+/RazorDecipher/App_Data/uploads/
+.env
+.env.local
+*.user

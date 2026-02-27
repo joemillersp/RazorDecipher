@@ -248,9 +248,6 @@ export default function IngredientsPage() {
     }
   }
 
-  const hasAnyDensity =
-    form.densityMassValue != null || !!form.densityMassUnit || !!form.densityVolumeUnit;
-
   return (
     <div className="space-y-6">
       <div className="flex items-end justify-between">
